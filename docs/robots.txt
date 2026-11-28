@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://callofguns.github.io/HELiX-LAPiZ/sitemap.xml
