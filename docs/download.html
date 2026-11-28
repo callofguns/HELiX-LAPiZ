@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Download the newest version of LAPiZ, a free analog wavetable synth for FL Studio, or pick an older version.">
+<title>Download LAPiZ | LAPiZ by HELiX</title>
+<link rel="canonical" href="https://callofguns.github.io/HELiX-LAPiZ/download.html">
+<meta name="theme-color" content="#0f1d4a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LAPiZ by HELiX">
+<meta property="og:title" content="Download LAPiZ">
+<meta property="og:description" content="Download the newest version of LAPiZ, a free analog wavetable synth for FL Studio, or pick an older version.">
+<meta property="og:url" content="https://callofguns.github.io/HELiX-LAPiZ/download.html">
+<meta property="og:image" content="https://callofguns.github.io/HELiX-LAPiZ/images/simple.png">
+<meta name="twitter:card" content="summary_large_image">
+<!-- Visitor counts (GoatCounter: no cookies, no personal data). Dashboard: https://helix-lapiz.goatcounter.com -->
+<script data-goatcounter="https://helix-lapiz.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,800&display=swap">
+<style>
+/* Same colors and fonts as the main page (index.html). */
+:root {
+  /* Dark-first: lapis lazuli ground, calcite-white text, pyrite-gold accent. */
+  --stone: #0f1d4a;        /* page ground: deep lapis */
+  --stone-deep: #0a1438;   /* wells, the wave display */
+  --vein: #22336e;         /* hairlines, borders */
+  --calcite: #eef1fb;      /* main text */
+  --mist: #a9b4d8;         /* secondary text */
+  --pyrite: #e2b84a;       /* accent: the gold flecks in lapis */
+  --ultramarine: #6f8bff;  /* the wave line */
+  /* The plugin's own module colors (Source/UI/Theme.h): one per step of the sound. */
+  --sound: #43c6c0; --tone: #a193ff; --shape: #ff8fa3; --motion: #f2b84b; --effects: #6bb8ff;
+  /* The plugin window itself, for the bottom-bar replica. */
+  --plugin-ground: #222936; --plugin-edge: #3a4456; --plugin-ink: #eef1f6; --plugin-soft: #9aa4b5; --plugin-news: #43c6c0;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  /* SF Pro on Apple devices (the visitor's own system font; Apple's license doesn't allow serving it),
+     Inter everywhere else. */
+  --body: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+    --pyrite: #8f6a0c; --ultramarine: #2f4fd6; color-scheme: light;
+    --sound: #066b67; --tone: #5b47d6; --shape: #b73656; --motion: #935a05; --effects: #1c66c1;
+    --plugin-ground: #dfe5ec; --plugin-edge: #c9d2dc; --plugin-ink: #1c2330; --plugin-soft: #4f5a6a; --plugin-news: #066b67;
+  }
+}
+:root[data-theme="light"] {
+  --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+  --pyrite: #8f6a0c; --ultramarine: #2f4fd6; color-scheme: light;
+  --sound: #066b67; --tone: #5b47d6; --shape: #b73656; --motion: #935a05; --effects: #1c66c1;
+  --plugin-ground: #dfe5ec; --plugin-edge: #c9d2dc; --plugin-ink: #1c2330; --plugin-soft: #4f5a6a; --plugin-news: #066b67;
+}
+
+body { margin: 0; background: var(--stone); color: var(--calcite); font-family: var(--body); font-size: 1.0625rem; line-height: 1.6; }
+.wrap { max-width: 760px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: var(--pyrite); }
+a:focus-visible { outline: 2px solid var(--pyrite); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p { margin: 0; max-width: 62ch; }
+header { padding-block: clamp(32px, 6vw, 64px) clamp(32px, 5vw, 48px); }
+.brand { font-family: var(--display); font-weight: 800; font-size: 0.95rem; letter-spacing: 0.04em; color: var(--mist); text-decoration: none; display: inline-block; margin-bottom: 28px; }
+.brand:hover { color: var(--calcite); }
+.lede { color: var(--mist); margin-top: 16px; }
+.newest { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px); }
+.newest .wrap { display: grid; gap: 16px; justify-items: start; }
+.newest .whats-new { color: var(--mist); }
+.button { display: inline-block; background: var(--pyrite); color: var(--stone-deep); font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 999px; }
+:root[data-theme="light"] .button { color: #fff; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
+.small { color: var(--mist); font-size: 0.95rem; }
+.older { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px) clamp(48px, 8vw, 80px); }
+.versions { list-style: none; margin: 24px 0 0; padding: 0; }
+.version { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; padding-block: 16px; border-top: 1px solid var(--vein); }
+.version p { color: var(--mist); }
+.links { display: flex; gap: 20px; white-space: nowrap; }
+.links a { font-weight: 600; }
+@media (max-width: 600px) {
+  .version { grid-template-columns: minmax(0, 1fr); }
+}
+footer { border-top: 1px solid var(--vein); padding-block: 32px 48px; color: var(--mist); font-size: 0.92rem; }
+footer .wrap { display: grid; gap: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="./">&larr; LAPiZ by HELiX</a>
+    <h1>Download LAPiZ</h1>
+    <p class="lede">Free, for 64-bit Windows. Works in FL Studio and any other music software that loads VST3 plugins.</p>
+  </div>
+</header>
+
+<main>
+  <section class="newest">
+    <div class="wrap">
+      <!-- Release prep: point this button at the new installer, and update the version, size and sentence. -->
+      <a class="button" href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.4.1/LAPiZ-1.4.1-setup.exe" data-goatcounter-click="download-newest" data-goatcounter-title="Download newest version">Download newest version</a>
+      <p class="small">Version 1.4.1 &middot; Windows installer &middot; 8 MB</p>
+      <p class="whats-new"><b>What's new:</b> cleaner icons, easier keyboard and screen-reader use, and a more readable Daylight look.</p>
+      <p class="small">Already have LAPiZ 1.2 or later? It updates itself, so there's nothing to download. Windows may warn that the installer is from an unknown publisher, because LAPiZ isn't code-signed yet: click <b>More info</b>, then <b>Run anyway</b>. <a href="./#install">Install steps</a></p>
+    </div>
+  </section>
+
+  <section class="older" aria-labelledby="older-heading">
+    <div class="wrap">
+      <h2 id="older-heading">Older versions</h2>
+      <!-- Release prep: add the version that was just replaced to the top of this list. -->
+      <ul class="versions">
+      <li class="version">
+        <h3>1.4</h3>
+        <p>Resizable window, favorite presets, and a Surprise me button that makes new sounds.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.4/LAPiZ-1.4.0-setup.exe" data-goatcounter-click="download-v1.4" data-goatcounter-title="Download 1.4" aria-label="Download LAPiZ 1.4">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.4" aria-label="Release notes for 1.4">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>1.3</h3>
+        <p>An on-screen piano, a cleaner font, and easier-to-read colors in the Daylight look.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.3/LAPiZ-1.3.0-setup.exe" data-goatcounter-click="download-v1.3" data-goatcounter-title="Download 1.3" aria-label="Download LAPiZ 1.3">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.3" aria-label="Release notes for 1.3">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>1.2.1</h3>
+        <p>Easier-to-read teal and pink in the Daylight look.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.2.1/LAPiZ-1.2.1-setup.exe" data-goatcounter-click="download-v1.2.1" data-goatcounter-title="Download 1.2.1" aria-label="Download LAPiZ 1.2.1">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2.1" aria-label="Release notes for 1.2.1">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>1.2</h3>
+        <p>Automatic updates: LAPiZ now keeps itself up to date.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.2/LAPiZ-1.2.0-setup.exe" data-goatcounter-click="download-v1.2" data-goatcounter-title="Download 1.2" aria-label="Download LAPiZ 1.2">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2" aria-label="Release notes for 1.2">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>1.1</h3>
+        <p>The Analog knob for warm, slightly drifting sound, with all 102 presets tuned to use it.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.1/LAPiZ-1.1.0-setup.exe" data-goatcounter-click="download-v1.1" data-goatcounter-title="Download 1.1" aria-label="Download LAPiZ 1.1">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.1" aria-label="Release notes for 1.1">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>1.0</h3>
+        <p>The first full release, with 102 soft, magical presets.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.0/LAPiZ-1.0.0-setup.exe" data-goatcounter-click="download-v1.0" data-goatcounter-title="Download 1.0" aria-label="Download LAPiZ 1.0">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.0" aria-label="Release notes for 1.0">Release notes</a></p>
+      </li>
+      <li class="version">
+        <h3>0.9.0 beta</h3>
+        <p>The first downloadable beta, with Thickness, effects and 14 presets.</p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v0.9.0-beta/LAPiZ-0.9.0-beta-setup.exe" data-goatcounter-click="download-v0.9.0-beta" data-goatcounter-title="Download 0.9.0 beta" aria-label="Download LAPiZ 0.9.0 beta">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v0.9.0-beta" aria-label="Release notes for 0.9.0 beta">Release notes</a></p>
+      </li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>LAPiZ is made by Dhruv under the HELiX name. It is free software under the GNU Affero General Public License, version 3.</p>
+    <p><a href="https://github.com/callofguns/HELiX-LAPiZ">Source code on GitHub</a></p>
+    <p>Visits to this page are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
+  </div>
+</footer>
+
+</body>
+</html>
