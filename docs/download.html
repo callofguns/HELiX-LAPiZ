@@ -55,6 +55,10 @@
   --plugin-ground: #dfe5ec; --plugin-edge: #c9d2dc; --plugin-ink: #1c2330; --plugin-soft: #4f5a6a; --plugin-news: #066b67;
 }
 
+/* Warning callout: red, readable on both looks. */
+:root { --warn: #ff8a8a; --warn-bg: rgba(255, 107, 107, 0.14); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --warn: #b42318; --warn-bg: #fdecea; } }
+:root[data-theme="light"] { --warn: #b42318; --warn-bg: #fdecea; }
 body { margin: 0; background: var(--stone); color: var(--calcite); font-family: var(--body); font-size: 1.0625rem; line-height: 1.6; }
 .wrap { max-width: 760px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 a { color: var(--pyrite); }
@@ -75,6 +79,10 @@ header { padding-block: clamp(32px, 6vw, 64px) clamp(32px, 5vw, 48px); }
 :root[data-theme="light"] .button { color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
 .small { color: var(--mist); font-size: 0.95rem; }
+.warning { max-width: 62ch; padding: 16px 20px; border-radius: 12px; border: 1px solid var(--warn); border-left-width: 6px; background: var(--warn-bg); color: var(--calcite); font-size: 1.0625rem; line-height: 1.55; }
+.warning b { color: var(--warn); }
+.warning a { color: var(--calcite); font-weight: 600; }
+.updates-note { margin-top: 24px; }
 .older { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px) clamp(48px, 8vw, 80px); }
 .versions { list-style: none; margin: 24px 0 0; padding: 0; }
 .version { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; padding-block: 16px; border-top: 1px solid var(--vein); }
@@ -105,7 +113,7 @@ footer .wrap { display: grid; gap: 8px; }
       <a class="button" href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.4.1/LAPiZ-1.4.1-setup.exe" data-goatcounter-click="download-newest" data-goatcounter-title="Download newest version">Download newest version</a>
       <p class="small">Version 1.4.1 &middot; Windows installer &middot; 8 MB</p>
       <p class="whats-new"><b>What's new:</b> cleaner icons, easier keyboard and screen-reader use, and a more readable Daylight look.</p>
-      <p class="small">Already have LAPiZ 1.2 or later? It updates itself, so there's nothing to download. Windows may warn that the installer is from an unknown publisher, because LAPiZ isn't code-signed yet: click <b>More info</b>, then <b>Run anyway</b>. <a href="./#install">Install steps</a></p>
+      <p class="warning">Windows may warn that the installer is from an unknown publisher, because LAPiZ isn't code-signed yet: click <b>More info</b>, then <b>Run anyway</b>. <a href="./#install">Install steps</a></p>
     </div>
   </section>
 
@@ -150,6 +158,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v0.9.0-beta/LAPiZ-0.9.0-beta-setup.exe" data-goatcounter-click="download-v0.9.0-beta" data-goatcounter-title="Download 0.9.0 beta" aria-label="Download LAPiZ 0.9.0 beta">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v0.9.0-beta" aria-label="Release notes for 0.9.0 beta">Release notes</a></p>
       </li>
       </ul>
+      <p class="small updates-note">Already have LAPiZ 1.2 or later? It updates itself, so there's nothing to download.</p>
     </div>
   </section>
 </main>
