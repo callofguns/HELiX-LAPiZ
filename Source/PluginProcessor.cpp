@@ -4,6 +4,7 @@
 #include "FactoryPresets.h"
 #include "FactoryTables.h"
 #include "WavetableFile.h"
+#include "UI/Settings.h"
 
 LapizAudioProcessor::LapizAudioProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
@@ -36,6 +37,9 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.unisonDetune = parameters.getRawParameterValue ("unisonDetune");
     voiceParams.unisonWidth  = parameters.getRawParameterValue ("unisonWidth");
     voiceParams.analog = parameters.getRawParameterValue ("analog");
+    voiceParams.wheels = &wheels;
+    wheels.bendRange.store (Settings::loadBendRange());
+    wheels.modTarget.store ((float) Settings::loadModTarget());
     voiceParams.table = &blockTable;
 
     for (int i = 0; i < numVoices; ++i)
@@ -218,6 +222,26 @@ void LapizAudioProcessor::publishLiveState()
     live.lfoCycles.store (newest != nullptr ? newest->getLfoCycles() : lfoClock.cyclesAtBlockStart);
 }
 
+// The pitch wheel and mod wheel from the host's MIDI. They're read from every channel, and the last move in the
+// block is the one that counts (the voices glide to it, so it never clicks).
+void LapizAudioProcessor::readWheels (const juce::MidiBuffer& midi)
+{
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+
+        if (message.isPitchWheel())
+            wheels.bend.store (juce::jlimit (-1.0f, 1.0f, (float) (message.getPitchWheelValue() - 8192) / 8192.0f));
+        else if (message.isControllerOfType (1))
+            wheels.modWheel.store ((float) message.getControllerValue() / 127.0f);
+        else if (message.isControllerOfType (121)) // "reset all controllers": both wheels go back to rest
+        {
+            wheels.bend.store (0.0f);
+            wheels.modWheel.store (0.0f);
+        }
+    }
+}
+
 bool LapizAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
@@ -235,6 +259,7 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     blockTable = audioTable.load();
 
     advanceLfoClock (buffer.getNumSamples());
+    readWheels (midi);
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
     publishLiveState();

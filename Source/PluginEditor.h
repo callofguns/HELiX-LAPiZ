@@ -10,6 +10,7 @@
 #include "UI/PianoKeyboard.h"
 #include "UI/PresetBar.h"
 #include "UI/SimplePage.h"
+#include "UI/WheelControl.h"
 #include "UI/WavesPage.h"
 
 // A ring around whatever has keyboard focus, so people using Tab can see where they are.
@@ -105,6 +106,7 @@ private:
     WavesPage wavesPage;
     AdvancedPage advancedPage;
     EffectsPage effectsPage;
+    WheelControl bendWheel, modWheel;
     PianoKeyboard keyboard;
     FocusRing focusRing;
 

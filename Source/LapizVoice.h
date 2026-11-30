@@ -9,6 +9,7 @@
 #include "FilterMath.h"
 #include "Lfo.h"
 #include "Wavetable.h"
+#include "Wheels.h"
 
 // Every synth needs a "sound" object; ours says it can play any note on any channel.
 struct LapizSound : public juce::SynthesiserSound
@@ -50,13 +51,17 @@ struct VoiceParams
 
     std::atomic<float>* analog = nullptr;
 
+    // Pitch wheel and mod wheel
+    const Wheels::State* wheels = nullptr;
+
     // The wavetable to play during the current block (set by the processor before each block).
     const Wavetable* const* table = nullptr;
 };
 
 // One voice plays one note. The synth owns several, so chords can play.
 // Signal path: wavetable oscillator (with up to 8 unison copies) -> filter -> volume envelope.
-// The filter envelope and the LFO move the controls while the note plays, and the Analog knob
+// The filter envelope and the LFO move the controls while the note plays, the pitch wheel bends the
+// note and the mod wheel adds vibrato, opens the filter or moves the wave (see Wheels.h), and the Analog knob
 // adds drift, small differences between notes and filter warmth (see Analog.h).
 class LapizVoice : public juce::SynthesiserVoice
 {
@@ -112,6 +117,11 @@ public:
         // A real oscillator is already running when you press a key, so the wave starts anywhere.
         phases[0] = analogRandom.nextFloat() * params.analog->load();
 
+        // The wheels may already be moved: the note starts bent, with no slide up to it.
+        bendRatioNow = std::exp2 (params.wheels->bend.load() * params.wheels->bendRange.load() / 12.0f);
+        modNow = params.wheels->modWheel.load();
+        vibratoPhase = 0.0f;
+
         adsr.setSampleRate (getSampleRate());
         filterEnvelope.setSampleRate (getSampleRate());
         updateEnvelopes();
@@ -139,6 +149,8 @@ public:
         }
     }
 
+    // The wheels are read from Wheels::State once per block (the processor keeps it up to date from MIDI
+    // on every channel), so notes that start while a wheel is held come out right too.
     void pitchWheelMoved (int) override {}
     void controllerMoved (int, int) override {}
 
@@ -160,6 +172,19 @@ public:
         const double sampleRate = getSampleRate();
         const float analog = params.analog->load();
         filter.setWarmth (analog);
+
+        // Pitch wheel and mod wheel. They move smoothly from where they were at the end of the last block
+        // to where they are now, so a step in the wheel never clicks.
+        const auto& wheels = *params.wheels;
+        const float bendTarget = std::exp2 (wheels.bend.load() * wheels.bendRange.load() / 12.0f); // as a frequency ratio
+        const float modTarget = wheels.modWheel.load();
+        const int modWhat = (int) wheels.modTarget.load();
+        const float bendStep = (bendTarget - bendRatioNow) / (float) numSamples;
+        const float modStep = (modTarget - modNow) / (float) numSamples;
+        const bool vibrato = modWhat == Wheels::vibrato && (modTarget > 0.0f || modNow > 0.0f);
+        const float vibratoIncrement = Wheels::vibratoHz / (float) sampleRate;
+        const float highestWheelRatio = std::max (bendRatioNow, bendTarget)
+                                      * (vibrato ? std::exp2 (std::max (modNow, modTarget) * Wheels::vibratoSemitones / 12.0f) : 1.0f);
 
         // Unison: each copy is detuned and panned by its place in the spread (-1 = far left and flat,
         // +1 = far right and sharp). Equal-power panning keeps a centred copy at full level.
@@ -193,7 +218,8 @@ public:
 
         // The sharpest copy decides how many harmonics are safe, so none of them alias.
         const double highestRatio = (copies > 1 ? std::exp2 ((double) detuneCents / 1200.0) : 1.0)
-                                  * std::exp2 ((double) Analog::maxPitchOffsetCents (analog) / 1200.0);
+                                  * std::exp2 ((double) Analog::maxPitchOffsetCents (analog) / 1200.0)
+                                  * (double) highestWheelRatio;
         const float noteOctaves = analog * Analog::maxNoteOctaves * noteBrightness;
         const float noteGain = 1.0f + analog * Analog::maxNoteLevel * noteLevel;
         const int noteTableLevel = Wavetable::levelForFrequency (noteFrequency * highestRatio, sampleRate);
@@ -206,6 +232,20 @@ public:
                                    : clock.cyclesAtBlockStart + (double) (startSample + i) * clock.cyclesPerSample;
             noteLfoCycles += clock.cyclesPerSample;
 
+            bendRatioNow += bendStep;
+            modNow += modStep;
+
+            // The pitch wheel bends the note; the mod wheel (if it's set to Vibrato) swings it up and down.
+            float pitchRatio = bendRatioNow;
+            if (vibrato)
+            {
+                pitchRatio *= std::exp2 (std::sin (juce::MathConstants<float>::twoPi * vibratoPhase) * modNow
+                                         * Wheels::vibratoSemitones / 12.0f);
+                vibratoPhase += vibratoIncrement;
+                if (vibratoPhase >= 1.0f)
+                    vibratoPhase -= 1.0f;
+            }
+
             const float lfo = lfoAmount > 0.0f ? Lfo::valueAt (lfoShape, lfoCycles, restartLfo ? randomSeed : 0u) * lfoAmount
                                                : 0.0f;
 
@@ -213,6 +253,8 @@ public:
             float octaves = filterEnvelope.getNextSample() * envAmount * Lfo::cutoffOctaves + noteOctaves;
             if (lfoTarget == Lfo::cutoff)
                 octaves += lfo * Lfo::cutoffOctaves;
+            if (modWhat == Wheels::brightness)
+                octaves += modNow * Wheels::brightnessOctaves;
 
             const float knobCutoff = cutoffSmoother.getNextValue();
             const float cutoffHz = FilterMath::clampCutoff (octaves != 0.0f ? knobCutoff * std::exp2 (octaves) : knobCutoff,
@@ -224,14 +266,15 @@ public:
             }
 
             // Oscillator
-            currentPosition = lfoTarget == Lfo::position ? juce::jlimit (0.0f, 1.0f, knobPosition + lfo) : knobPosition;
+            const float basePosition = modWhat == Wheels::waveShape ? juce::jlimit (0.0f, 1.0f, knobPosition + modNow) : knobPosition;
+            currentPosition = lfoTarget == Lfo::position ? juce::jlimit (0.0f, 1.0f, basePosition + lfo) : basePosition;
 
-            float increment = phaseIncrement;
+            float increment = phaseIncrement * pitchRatio;
             int tableLevel = noteTableLevel;
             if (lfoTarget == Lfo::pitch && lfo != 0.0f)
             {
                 // A higher pitch needs fewer harmonics, so the band-limited level is chosen again.
-                const double frequency = noteFrequency * std::exp2 ((double) (lfo * Lfo::pitchSemitones) / 12.0);
+                const double frequency = noteFrequency * (double) pitchRatio * std::exp2 ((double) (lfo * Lfo::pitchSemitones) / 12.0);
                 increment = (float) (frequency / sampleRate);
                 tableLevel = Wavetable::levelForFrequency (frequency * highestRatio, sampleRate);
             }
@@ -274,6 +317,10 @@ public:
                 break;
             }
         }
+
+        // Land exactly on the wheels' positions, so rounding never builds up over a long note.
+        bendRatioNow = bendTarget;
+        modNow = modTarget;
     }
 
     // What this voice is doing right now, for the live displays.
@@ -331,6 +378,9 @@ private:
     std::uint64_t startOrder = 0;
     float currentCutoffHz = -1.0f;
     float currentPosition = 0.0f;
+
+    // Where the pitch wheel (as a frequency ratio) and the mod wheel were at the end of the last block, and the vibrato's cycle.
+    float bendRatioNow = 1.0f, modNow = 0.0f, vibratoPhase = 0.0f;
 
     // Analog: this note's differences (-1..1 each) and one slow drift per unison copy.
     juce::Random analogRandom;

@@ -16,6 +16,8 @@ LapizView::LapizView (LapizAudioProcessor& p)
       wavesPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       advancedPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       effectsPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
+      bendWheel (p.getWheels().bend, true, "Pitch bend wheel", "Bends the notes up and down. Springs back to the middle when you let go."),
+      modWheel (p.getWheels().modWheel, false, "Mod wheel", "Adds vibrato, opens the filter or moves the wave, as chosen in the settings menu."),
       keyboard (p.getKeyboardState())
 {
     Theme::currentLook() = Settings::loadLook();
@@ -53,8 +55,14 @@ LapizView::LapizView (LapizAudioProcessor& p)
     addChildComponent (advancedPage);
     addChildComponent (effectsPage);
 
+    addAndMakeVisible (bendWheel);
+    addAndMakeVisible (modWheel);
     addAndMakeVisible (keyboard);
     addChildComponent (focusRing);
+    registerHelp (bendWheel, "Pitch wheel: drag up or down to bend the notes, like the wheel on a MIDI keyboard. It springs back to the middle "
+                             "when you let go. How far it bends is in the settings menu. Double-click to reset.");
+    registerHelp (modWheel, "Mod wheel: drag up to add vibrato, open the filter or move the wave. Pick which in the settings menu. "
+                            "It stays where you leave it. Double-click to reset.");
     registerHelp (keyboard, "Piano: click a key to play a note, or drag across the keys. Click higher up a key to play it louder. "
                             "Notes from FL Studio light up here too. Middle C is C5, as in FL Studio.");
 
@@ -92,6 +100,21 @@ void LapizView::showSettingsMenu()
         menu.addItem (10 + i, juce::String (sizes[i]) + " %", true,
                       std::abs (currentScale * 100.0f - (float) sizes[i]) < 1.0f);
 
+    // The pitch wheel and the mod wheel (on the piano, and on a MIDI keyboard).
+    auto& wheels = processor.getWheels();
+    juce::PopupMenu bendMenu, modMenu;
+    for (int i = 0; i < (int) Wheels::bendRanges.size(); ++i)
+    {
+        const int semitones = Wheels::bendRanges[(size_t) i];
+        bendMenu.addItem (20 + i, juce::String (semitones) + (semitones == 1 ? " semitone" : " semitones") + (semitones == 12 ? " (an octave)" : ""),
+                          true, semitones == juce::roundToInt (wheels.bendRange.load()));
+    }
+    for (int i = 0; i < (int) Wheels::modTargetNames.size(); ++i)
+        modMenu.addItem (30 + i, Wheels::modTargetNames[(size_t) i], true, i == (int) wheels.modTarget.load());
+    menu.addSectionHeader ("Wheels");
+    menu.addSubMenu ("Pitch wheel bends", bendMenu);
+    menu.addSubMenu ("Mod wheel moves", modMenu);
+
     menu.addSectionHeader (updates ? "Updates" : "Updates (off in this build)");
     menu.addItem (3, "Update automatically", updates, updates && Settings::loadAutoUpdate());
     menu.addItem (4, status.state == Updater::State::checking ? "Checking for updates..." : "Check for updates now",
@@ -114,6 +137,17 @@ void LapizView::showSettingsMenu()
                                 safeThis->updater->checkNow();
                             else if (result == 5)
                                 juce::URL (UpdateLogic::releasesPage).launchInDefaultBrowser();
+                            else if (result >= 20 && result < 20 + (int) Wheels::bendRanges.size())
+                            {
+                                const int semitones = Wheels::bendRanges[(size_t) (result - 20)];
+                                safeThis->processor.getWheels().bendRange.store ((float) semitones);
+                                Settings::saveBendRange (semitones);
+                            }
+                            else if (result >= 30 && result < 30 + (int) Wheels::modTargetNames.size())
+                            {
+                                safeThis->processor.getWheels().modTarget.store ((float) (result - 30));
+                                Settings::saveModTarget (result - 30);
+                            }
                             else if (result >= 10 && result < 10 + (int) std::size (sizes) && safeThis->onScaleChosen)
                                 safeThis->onScaleChosen ((float) sizes[result - 10] / 100.0f);
                         });
@@ -261,7 +295,12 @@ void LapizView::resized()
     presetBar.setBounds (header);
 
     area.removeFromBottom (footerHeight);
-    keyboard.setBounds (area.removeFromBottom (keyboardHeight).reduced (20, 0).withTrimmedBottom (4));
+    auto keyboardRow = area.removeFromBottom (keyboardHeight).reduced (20, 0).withTrimmedBottom (4);
+    bendWheel.setBounds (keyboardRow.removeFromLeft (26));
+    keyboardRow.removeFromLeft (6);
+    modWheel.setBounds (keyboardRow.removeFromLeft (26));
+    keyboardRow.removeFromLeft (10);
+    keyboard.setBounds (keyboardRow);
     simplePage.setBounds (area);
     wavesPage.setBounds (area);
     advancedPage.setBounds (area);

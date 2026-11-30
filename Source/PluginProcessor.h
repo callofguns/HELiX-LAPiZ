@@ -5,6 +5,7 @@
 #include "Wavetable.h"
 #include "Effects.h"
 #include "LapizVoice.h"
+#include "Wheels.h"
 
 // Which wavetable is loaded, and where it came from.
 struct TableChoice
@@ -48,6 +49,10 @@ public:
     // Used by the interface to attach knobs and draw the live visuals.
     juce::AudioProcessorValueTreeState& getState() { return parameters; }
     const LiveState& getLive() const { return live; }
+
+    // The pitch wheel and mod wheel, and how they're set up. Filled in from the host's MIDI (any channel) and by
+    // the on-screen wheels. Not part of a preset: these are your own settings (see Wheels.h and Settings.h).
+    Wheels::State& getWheels() { return wheels; }
 
     // The on-screen piano: its notes are mixed in with the host's, and the host's light up its keys.
     juce::MidiKeyboardState& getKeyboardState() { return keyboardState; }
@@ -97,6 +102,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void advanceLfoClock (int numSamples);
     void publishLiveState();
+    void readWheels (const juce::MidiBuffer& midi);
 
     void installTable (std::shared_ptr<const Wavetable> newTable, TableChoice newChoice);
     void applySound (const juce::String& name, int factoryTable, const std::vector<std::pair<juce::String, float>>& settings);
@@ -109,6 +115,7 @@ private:
 
     juce::Synthesiser synth;
     juce::MidiKeyboardState keyboardState;
+    Wheels::State wheels;
     juce::AudioProcessorValueTreeState parameters;
 
     // The current wavetable. The audio thread only ever reads audioTable, once per block.
