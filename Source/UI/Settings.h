@@ -1,7 +1,9 @@
 #pragma once
 
 #include <juce_data_structures/juce_data_structures.h>
+#include <algorithm>
 #include "Theme.h"
+#include "../Wheels.h"
 
 // Preferences that apply to every LAPiZ, saved in the user's app-data folder
 // (on Windows: %APPDATA%\LAPiZ\LAPiZ.settings).
@@ -83,6 +85,36 @@ namespace Settings
     {
         juce::PropertiesFile file (fileOptions());
         file.setValue ("windowScale", (double) scale);
+        file.saveIfNeeded();
+    }
+
+    // The pitch wheel and mod wheel: how far the pitch wheel bends (semitones each way) and what the mod
+    // wheel moves (see Wheels.h). They're yours, not part of a sound, so choosing a preset doesn't change them.
+    inline float loadBendRange()
+    {
+        juce::PropertiesFile file (fileOptions());
+        const int semitones = file.getIntValue ("bendRange", Wheels::defaultBendRange);
+        return (float) (std::find (Wheels::bendRanges.begin(), Wheels::bendRanges.end(), semitones) != Wheels::bendRanges.end()
+                            ? semitones : Wheels::defaultBendRange);
+    }
+
+    inline void saveBendRange (int semitones)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("bendRange", semitones);
+        file.saveIfNeeded();
+    }
+
+    inline int loadModTarget()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, (int) Wheels::modTargetNames.size() - 1, file.getIntValue ("modTarget", Wheels::vibrato));
+    }
+
+    inline void saveModTarget (int target)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("modTarget", target);
         file.saveIfNeeded();
     }
 

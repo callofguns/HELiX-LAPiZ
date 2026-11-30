@@ -77,6 +77,58 @@ namespace
         return left;
     }
 
+    // Plays one note while the pitch wheel and mod wheel are moved by MIDI. "midiForBlock" adds the wheel messages
+    // for each block (block 0 is also where the note starts). Returns the left channel.
+    using WheelScript = std::function<void (int block, juce::MidiBuffer&)>;
+    std::vector<float> renderWheels (std::initializer_list<Setting> settings, int note, float seconds,
+                                     int bendRangeSemitones, int modTarget, const WheelScript& midiForBlock)
+    {
+        LapizAudioProcessor processor;
+        processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+        processor.prepareToPlay (testSampleRate, blockSize);
+        processor.getWheels().bendRange.store ((float) bendRangeSemitones);
+        processor.getWheels().modTarget.store ((float) modTarget);
+
+        setParam (processor, "position", 0.0f); // a sine wave: its pitch is easy to measure
+        for (auto& s : settings)
+            setParam (processor, s.first, s.second);
+
+        std::vector<float> left;
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        const int blocks = (int) (seconds * (float) testSampleRate) / blockSize;
+
+        for (int block = 0; block < blocks; ++block)
+        {
+            juce::MidiBuffer midi;
+            midiForBlock (block, midi);
+            if (block == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), 0);
+
+            buffer.clear();
+            processor.processBlock (buffer, midi);
+            for (int i = 0; i < blockSize; ++i)
+                left.push_back (buffer.getSample (0, i));
+        }
+        return left;
+    }
+
+    // The pitch between two moments, from the rising zero crossings (measured to a fraction of a sample).
+    double frequencyBetween (const std::vector<float>& samples, double fromSeconds, double toSeconds)
+    {
+        const size_t start = (size_t) (fromSeconds * testSampleRate), end = std::min (samples.size(), (size_t) (toSeconds * testSampleRate));
+        double first = -1.0, last = -1.0;
+        int crossings = 0;
+        for (size_t i = start + 1; i < end; ++i)
+            if (samples[i - 1] < 0.0f && samples[i] >= 0.0f)
+            {
+                const double t = (double) (i - 1) + samples[i - 1] / (samples[i - 1] - samples[i]);
+                if (first < 0.0) first = t;
+                last = t;
+                ++crossings;
+            }
+        return crossings > 1 ? (crossings - 1) * testSampleRate / (last - first) : 0.0;
+    }
+
     Measurement measure (const std::vector<float>& left, float holdSeconds)
     {
         Measurement m;
@@ -1109,6 +1161,173 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> buffer (2, blockSize);
         processor.processBlock (buffer, fromHost);
         check (processor.getKeyboardState().isNoteOn (1, 72), "a note from the host lights up on the on-screen piano");
+    }
+
+    // ---- Pitch wheel and mod wheel ----
+    {
+        const auto noMidi = [] (int, juce::MidiBuffer&) {};
+        auto at = [] (int block, int when) { return block == when; };
+        const double baseHz = 220.0;
+        auto cents = [] (double hz, double reference) { return 1200.0 * std::log2 (hz / reference); };
+
+        // Pitch wheel, all the way up: 2 semitones with the default range.
+        const auto bentUp = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato,
+                                          [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0); });
+        const double before = frequencyBetween (bentUp, 0.03, 0.2), after = frequencyBetween (bentUp, 0.8, 1.15);
+        std::cout << "pitch wheel up (2 semitones): " << before << " Hz -> " << after << " Hz" << std::endl;
+        check (std::abs (cents (before, baseHz)) < 2.0, "before the wheel moves, the note plays at its own pitch");
+        check (std::abs (cents (after, baseHz) - 200.0) < 3.0, "the pitch wheel all the way up bends the note up 2 semitones");
+
+        const auto bentDown = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato,
+                                            [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0); });
+        check (std::abs (cents (frequencyBetween (bentDown, 0.8, 1.15), baseHz) + 200.0) < 3.0, "the pitch wheel all the way down bends the note down 2 semitones");
+
+        const auto octave = renderWheels ({}, noteA3, 1.2f, 12, Wheels::vibrato,
+                                          [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0); });
+        check (std::abs (cents (frequencyBetween (octave, 0.8, 1.15), baseHz) - 1200.0) < 6.0, "with a range of 12, the pitch wheel bends a full octave");
+
+        const auto half = renderWheels ({}, noteA3, 1.2f, 12, Wheels::vibrato,
+                                        [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 8192 + 4096), 0); });
+        check (std::abs (cents (frequencyBetween (half, 0.8, 1.15), baseHz) - 600.0) < 6.0, "the pitch wheel half way up bends half as far");
+
+        const auto returned = renderWheels ({}, noteA3, 1.6f, 2, Wheels::vibrato,
+                                            [&] (int b, juce::MidiBuffer& m)
+                                            {
+                                                if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0);
+                                                if (at (b, 60)) m.addEvent (juce::MidiMessage::pitchWheel (1, 8192), 0);
+                                            });
+        check (std::abs (cents (frequencyBetween (returned, 1.3, 1.55), baseHz)) < 2.0, "the pitch comes back when the wheel returns to the middle");
+
+        const auto onOtherChannel = renderWheels ({}, noteA3, 1.0f, 2, Wheels::vibrato,
+                                                  [&] (int b, juce::MidiBuffer& m) { if (at (b, 5)) m.addEvent (juce::MidiMessage::pitchWheel (7, 16383), 0); });
+        check (std::abs (cents (frequencyBetween (onOtherChannel, 0.7, 0.95), baseHz) - 200.0) < 3.0, "the pitch wheel works on any MIDI channel");
+
+        // A note that starts while the wheel is already up comes out bent, with no slide.
+        const auto heldUp = renderWheels ({}, noteA3, 0.6f, 2, Wheels::vibrato,
+                                          [&] (int b, juce::MidiBuffer& m) { if (at (b, 0)) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0); });
+        check (std::abs (cents (frequencyBetween (heldUp, 0.02, 0.2), baseHz) - 200.0) < 3.0, "a note that starts while the wheel is up is already bent");
+
+        const auto reset = renderWheels ({}, noteA3, 1.6f, 2, Wheels::vibrato,
+                                         [&] (int b, juce::MidiBuffer& m)
+                                         {
+                                             if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0);
+                                             if (at (b, 60)) m.addEvent (juce::MidiMessage::controllerEvent (1, 121, 0), 0); // reset all controllers
+                                         });
+        check (std::abs (cents (frequencyBetween (reset, 1.3, 1.55), baseHz)) < 2.0, "\"reset all controllers\" puts the pitch wheel back in the middle");
+
+        // The wheels are smooth: a step in the wheel never makes a click.
+        float biggestStep = 0.0f;
+        for (size_t i = 1; i < bentUp.size(); ++i)
+            biggestStep = std::max (biggestStep, std::abs (bentUp[i] - bentUp[i - 1]));
+        check (biggestStep < 0.1f, "moving the pitch wheel suddenly does not click");
+
+        // Wheels at rest leave the sound exactly as it was.
+        const auto plain = renderWheels ({}, noteA3, 0.5f, 2, Wheels::vibrato, noMidi);
+        const auto atRest = renderWheels ({}, noteA3, 0.5f, 2, Wheels::vibrato,
+                                          [&] (int b, juce::MidiBuffer& m)
+                                          {
+                                              if (at (b, 3)) { m.addEvent (juce::MidiMessage::pitchWheel (1, 8192), 0); m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 0), 0); }
+                                          });
+        float restDifference = 0.0f;
+        for (size_t i = 0; i < plain.size(); ++i)
+            restDifference = std::max (restDifference, std::abs (plain[i] - atRest[i]));
+        check (restDifference < 1.0e-6f, "with both wheels at rest the sound is unchanged");
+
+        // Mod wheel: vibrato swings the pitch up and down; a half-way wheel swings it half as far.
+        auto vibratoCents = [&] (int cc)
+        {
+            const auto samples = renderWheels ({}, noteA3, 1.5f, 2, Wheels::vibrato,
+                                               [&] (int b, juce::MidiBuffer& m) { if (at (b, 0)) m.addEvent (juce::MidiMessage::controllerEvent (1, 1, cc), 0); });
+            double low = 1.0e9, high = 0.0;
+            for (double from = 0.3; from < 1.3; from += 0.04)
+            {
+                const double f = frequencyBetween (samples, from, from + 0.04);
+                if (f > 0.0) { low = std::min (low, f); high = std::max (high, f); }
+            }
+            return cents (high, low);
+        };
+        const double still = vibratoCents (0), full = vibratoCents (127), halfWheel = vibratoCents (64);
+        std::cout << "vibrato swing: wheel 0 = " << still << " cents, half = " << halfWheel << " cents, full = " << full << " cents" << std::endl;
+        check (still < 3.0, "with the mod wheel down there is no vibrato");
+        check (full > 120.0 && full < 260.0, "the mod wheel all the way up swings the pitch about a semitone each way");
+        check (halfWheel > 0.3 * full && halfWheel < 0.7 * full, "the mod wheel half way up gives about half the vibrato");
+
+        // Mod wheel on Brightness: it opens the filter (when Brightness is turned down).
+        auto trebleFor = [&] (int cc)
+        {
+            const auto samples = renderWheels ({ { "position", 2.0f / 3.0f }, { "cutoff", 400.0f } }, noteA3, 1.0f, 2, Wheels::brightness,
+                                               [&] (int b, juce::MidiBuffer& m) { if (at (b, 0)) m.addEvent (juce::MidiMessage::controllerEvent (1, 1, cc), 0); });
+            return measure (samples, 1.0f).brightness;
+        };
+        const double dull = trebleFor (0), bright = trebleFor (127);
+        std::cout << "treble with Brightness at 400 Hz: wheel down = " << dull << ", wheel up = " << bright << std::endl;
+        check (bright > 2.0 * dull, "the mod wheel set to Brightness opens the filter");
+
+        // Mod wheel on Wave Shape: all the way up plays the last wave, as if the Wave Shape knob were at the end.
+        const auto wheelShape = renderWheels ({}, noteA3, 0.5f, 2, Wheels::waveShape,
+                                              [&] (int b, juce::MidiBuffer& m) { if (at (b, 0)) m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 0); });
+        const auto knobShape = renderWheels ({ { "position", 1.0f } }, noteA3, 0.5f, 2, Wheels::waveShape, noMidi);
+        float shapeDifference = 0.0f;
+        for (size_t i = 0; i < wheelShape.size(); ++i)
+            shapeDifference = std::max (shapeDifference, std::abs (wheelShape[i] - knobShape[i]));
+        check (shapeDifference < 1.0e-5f, "the mod wheel set to Wave Shape moves the wave all the way to the end");
+
+        // The extremes stay clean: a high note, a full octave bend, vibrato and a pitch LFO together.
+        const auto extreme = renderWheels ({ { "position", 2.0f / 3.0f }, { "lfoTarget", 3.0f }, { "lfoAmount", 1.0f }, { "unisonVoices", 4.0f } },
+                                           noteHigh, 1.0f, 12, Wheels::vibrato,
+                                           [&] (int b, juce::MidiBuffer& m)
+                                           {
+                                               if (at (b, 0)) { m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0); m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 0); }
+                                           });
+        check (allFinite (extreme) && peakOf (extreme) < 1.0f, "a high note with an octave bend, vibrato and a pitch LFO stays finite and below full scale");
+
+        // The wheel settings belong to you, not to a sound.
+        {
+            LapizAudioProcessor processor;
+            processor.getWheels().bendRange.store (5.0f);
+            processor.getWheels().modTarget.store ((float) Wheels::brightness);
+            processor.loadFactoryPreset (3);
+            processor.loadSurprise();
+            check (processor.getWheels().bendRange.load() == 5.0f && (int) processor.getWheels().modTarget.load() == Wheels::brightness,
+                   "choosing a preset doesn't change the wheel settings");
+        }
+
+        // Saved settings: remembered, and a bad value falls back to the default.
+        {
+            const auto oldRange = Settings::loadBendRange();
+            const auto oldTarget = Settings::loadModTarget();
+            Settings::saveBendRange (7);
+            Settings::saveModTarget (Wheels::waveShape);
+            check (Settings::loadBendRange() == 7.0f && Settings::loadModTarget() == Wheels::waveShape, "the wheel settings are remembered");
+            {
+                LapizAudioProcessor processor;
+                check (processor.getWheels().bendRange.load() == 7.0f && (int) processor.getWheels().modTarget.load() == Wheels::waveShape,
+                       "a new LAPiZ starts with the saved wheel settings");
+            }
+            Settings::saveBendRange (3);
+            Settings::saveModTarget (99);
+            check (Settings::loadBendRange() == (float) Wheels::defaultBendRange && Settings::loadModTarget() == (int) Wheels::modTargetNames.size() - 1,
+                   "a bad saved wheel setting falls back to something sensible");
+            Settings::saveBendRange ((int) oldRange);
+            Settings::saveModTarget (oldTarget);
+        }
+
+        // The on-screen wheels.
+        {
+            std::atomic<float> bend { 0.0f }, mod { 0.0f };
+            WheelControl bendWheel (bend, true, "Pitch bend wheel", "test"), modWheel (mod, false, "Mod wheel", "test");
+            bendWheel.setBounds (0, 0, 26, 60);
+            modWheel.setBounds (0, 0, 26, 60);
+
+            bendWheel.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            modWheel.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            check (std::abs (bend.load() - 0.1f) < 1.0e-5f && std::abs (mod.load() - 0.05f) < 1.0e-5f, "the wheels move with the up arrow key");
+            modWheel.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            modWheel.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            check (mod.load() == 0.0f, "the mod wheel stops at the bottom");
+            bendWheel.keyPressed (juce::KeyPress (juce::KeyPress::homeKey));
+            check (bend.load() == 0.0f, "the Home key puts a wheel back at rest");
+        }
     }
 
     // ---- Updates ----
