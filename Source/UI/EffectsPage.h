@@ -8,8 +8,8 @@
 #include "Panel.h"
 #include "Theme.h"
 
-// The Effects tab: four effects after the synth, left to right in the order the sound passes through them.
-//   Grit (distortion) -> Chorus -> Echo (delay) -> Space (reverb)
+// The Effects tab: five effects after the synth, left to right in the order the sound passes through them.
+//   Grit (distortion) -> Chorus -> Echo (delay) -> Space (reverb) -> Tape
 // Each has an on/off switch; its knobs are dimmed while it is off.
 class EffectsPage : public juce::Component
 {
@@ -36,5 +36,5 @@ private:
 
     void showOnState (Slot& slot);
 
-    std::array<Slot, 4> slots;
+    std::array<Slot, 5> slots;
 };

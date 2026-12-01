@@ -49,7 +49,8 @@ LapizAudioProcessor::LapizAudioProcessor()
     effectParams = { raw ("distOn"), raw ("distDrive"), raw ("distTone"), raw ("distMix"),
                      raw ("chorusOn"), raw ("chorusRate"), raw ("chorusDepth"), raw ("chorusMix"),
                      raw ("delayOn"), raw ("delayDivision"), raw ("delayFeedback"), raw ("delayMix"),
-                     raw ("reverbOn"), raw ("reverbSize"), raw ("reverbDamping"), raw ("reverbMix") };
+                     raw ("reverbOn"), raw ("reverbSize"), raw ("reverbDamping"), raw ("reverbMix"),
+                     raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss") };
 
     synth.addSound (new LapizSound());
 }
@@ -154,6 +155,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<Param> (juce::ParameterID { "reverbSize", 1 }, "Reverb Size", Range (0.0f, 1.0f), 0.6f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "reverbDamping", 1 }, "Reverb Damping", Range (0.0f, 1.0f), 0.5f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "reverbMix", 1 }, "Reverb Mix", Range (0.0f, 1.0f), 0.3f));
+
+    // Tape: after everything else, as if the whole sound were recorded to tape (see Effects.h).
+    onSwitch ("tapeOn", "Tape On");
+    layout.add (std::make_unique<Param> (juce::ParameterID { "tapeWarmth", 1 }, "Tape Warmth", Range (0.0f, 1.0f), 0.5f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "tapeWobble", 1 }, "Tape Wobble", Range (0.0f, 1.0f), 0.3f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "tapeHiss", 1 }, "Tape Hiss", Range (0.0f, 1.0f), 0.2f));
 
     return layout;
 }

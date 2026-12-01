@@ -37,13 +37,13 @@ namespace
         KnobInfo knobs[3];
     };
 
-    const EffectInfo effectInfo[4] = {
+    const EffectInfo effectInfo[5] = {
         { "distOn", "Grit", "Distortion",
           "Adds crunch and warmth by pushing the sound until it breaks up. Great on basses and leads.",
           "Turns the distortion on or off.",
-          { { "distDrive", "Drive", "Distortion Drive", driveText,
+          { { "distDrive", "Drive", "Input Gain", driveText,
               "Drive: how hard the sound is pushed. A little adds warmth; a lot gives a fuzzy, aggressive sound. Double-click to reset." },
-            { "distTone", "Tone", "Distortion Tone", toneText,
+            { "distTone", "Tone", "Low-pass", toneText,
               "Tone: smooths off the harsh top of the distortion. Turn it down for a darker, rounder crunch. Double-click to reset." },
             { "distMix", "Mix", "Dry/Wet", Format::percent,
               "Mix: how much of the distorted sound you hear. Below 100 % blends in the clean sound, which keeps the punch. Double-click to reset." } } },
@@ -77,7 +77,20 @@ namespace
             { "reverbDamping", "Darkness", "Damping", Format::percent,
               "Darkness (Damping): how quickly the bright part of the reverb fades. Higher sounds warmer and softer. Double-click to reset." },
             { "reverbMix", "Amount", "Reverb Mix", Format::percent,
-              "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." } } }
+              "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." } } },
+
+        { "tapeOn", "Tape", "Tape emulation",
+          "Records everything to tape: warm and softly squashed, with a slow wobble and a little hiss. Makes digital sounds feel older.",
+          "Turns the tape on or off.",
+          { { "tapeWarmth", "Warmth", "Saturation", Format::percent,
+              "Warmth (Saturation): how hard the tape is pushed. More rounds off the sharp edges, adds a little weight to the low end "
+              "and softens the top. Double-click to reset." },
+            { "tapeWobble", "Wobble", "Wow & Flutter", Format::percent,
+              "Wobble (Wow & Flutter): the tape speed drifting a little, which makes the pitch sway slowly, like an old tape machine. "
+              "A little is charming; a lot sounds warped. Double-click to reset." },
+            { "tapeHiss", "Hiss", "Tape Noise", Format::percent,
+              "Hiss (Tape Noise): the soft, steady hiss of tape. It plays all the time while Tape is on, even between notes. "
+              "Double-click to reset." } } }
     };
 }
 
@@ -135,7 +148,7 @@ void EffectsPage::paint (juce::Graphics& g)
 
         g.setColour (p.soft);
         g.setFont (Theme::regular (13.0f));
-        g.drawFittedText (slot.blurb, slot.blurbArea, juce::Justification::topLeft, 5);
+        g.drawFittedText (slot.blurb, slot.blurbArea, juce::Justification::topLeft, 8);
 
         // Arrow to the next effect: this is where the sound goes next.
         if (s + 1 < slots.size())
@@ -157,7 +170,7 @@ void EffectsPage::paint (juce::Graphics& g)
 void EffectsPage::resized()
 {
     auto area = getLocalBounds().reduced (pagePadding, 8);
-    const int panelWidth = (area.getWidth() - 3 * panelGap) / 4;
+    const int panelWidth = (area.getWidth() - 4 * panelGap) / 5;
 
     for (auto& slot : slots)
     {
