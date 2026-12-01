@@ -107,6 +107,7 @@ unreleased version (a typo, a layout fix, accessibility) can go out any time.
 
 After every change that bumps the version, ask the owner whether to publish it as a release now or
 wait and collect more updates first. Don't assume either way, and ask again for the next change.
+The owner's goal is about one release per day, so several changes are often collected into one.
 
 - **Release now:** make the release prep pull request (above). Once it's merged, the owner
   creates the GitHub release with the tag (Claude can't push tags from cloud sessions) and pastes the release notes. Offer to check the

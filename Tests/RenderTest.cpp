@@ -1330,6 +1330,159 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- Tape ----
+    {
+        // How loud one frequency is in a stretch of samples (a whole number of cycles, so it reads cleanly).
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
+        {
+            const size_t start = (size_t) (fromSeconds * testSampleRate), end = (size_t) (toSeconds * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+
+        const Setting tapeClean[] = { { "tapeOn", 1.0f }, { "tapeWarmth", 0.0f }, { "tapeWobble", 0.0f }, { "tapeHiss", 0.0f } };
+        auto sineWith = [&] (std::initializer_list<Setting> extra)
+        {
+            std::vector<Setting> all { { "position", 0.0f } };
+            all.insert (all.end(), extra.begin(), extra.end());
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            for (auto& s : all)
+                setParam (processor, s.first, s.second);
+
+            std::vector<float> left;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            for (int block = 0; block < (int) (4.0 * testSampleRate) / blockSize; ++block)
+            {
+                juce::MidiBuffer midi;
+                if (block == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, noteA3, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                    left.push_back (buffer.getSample (0, i));
+            }
+            return left;
+        };
+
+        {
+            LapizAudioProcessor processor;
+            check (processor.getState().getRawParameterValue ("tapeOn")->load() < 0.5f, "Tape is off by default, so no preset changes");
+        }
+
+        const auto off = sineWith ({});
+        const auto clean = sineWith ({ tapeClean[0], tapeClean[1], tapeClean[2], tapeClean[3] });
+        const double offRms = measure (off, 4.0f).rms, cleanRms = measure (clean, 4.0f).rms;
+        std::cout << "tape with every knob at 0: " << cleanRms / offRms << " x the level" << std::endl;
+        check (cleanRms > 0.97 * offRms && cleanRms < 1.03 * offRms, "Tape with Warmth, Wobble and Hiss at 0 leaves the sound as it was");
+        check (amplitudeAt (clean, 660.0, 0.2, 1.0) < 0.001, "Tape with its knobs at 0 adds no harmonics");
+
+        // Warmth: saturation adds harmonics and keeps the level, and the top end gets softer.
+        const auto warm = sineWith ({ { "tapeOn", 1.0f }, { "tapeWarmth", 1.0f }, { "tapeWobble", 0.0f }, { "tapeHiss", 0.0f } });
+        const double third = amplitudeAt (warm, 660.0, 0.2, 1.0) / amplitudeAt (warm, 220.0, 0.2, 1.0);
+        const double warmRms = measure (warm, 4.0f).rms;
+        std::cout << "tape Warmth 100 %: 3rd harmonic is " << 100.0 * third << " % of the note, level " << warmRms / offRms << " x" << std::endl;
+        const double halfWarmRms = measure (sineWith ({ { "tapeOn", 1.0f }, { "tapeWarmth", 0.5f }, { "tapeWobble", 0.0f }, { "tapeHiss", 0.0f } }), 4.0f).rms;
+        std::cout << "tape level: Warmth 50 % = " << halfWarmRms / offRms << " x, 100 % = " << warmRms / offRms << " x" << std::endl;
+        check (third > 0.01, "Warmth adds harmonics to a sine wave (tape saturation)");
+        check (warmRms > 0.9 * offRms && warmRms < 1.1 * offRms && halfWarmRms > 0.9 * offRms && halfWarmRms < 1.1 * offRms,
+               "Warmth keeps the same loudness, within about 1 dB");
+
+        auto sawTreble = [&] (bool tapeOn, float warmth)
+        {
+            const auto samples = renderSamples ({ { "position", 2.0f / 3.0f }, { "tapeOn", tapeOn ? 1.0f : 0.0f }, { "tapeWarmth", warmth },
+                                                  { "tapeWobble", 0.0f }, { "tapeHiss", 0.0f } }, noteA3, 1.0f, 0.1f);
+            return measure (samples, 1.0f).brightness;
+        };
+        const double sawOff = sawTreble (false, 0.0f), sawWarm = sawTreble (true, 1.0f);
+        std::cout << "saw treble: tape off " << sawOff << ", Warmth 100 % " << sawWarm << std::endl;
+        check (sawWarm < 0.8 * sawOff, "Warmth softens the top end");
+
+        // Wobble: the pitch sways a little over a few seconds, like a tape machine's wow and flutter.
+        auto pitchSwingCents = [&] (const std::vector<float>& samples)
+        {
+            double low = 1.0e9, high = 0.0;
+            for (double from = 0.5; from < 3.5; from += 0.1)
+            {
+                const double f = frequencyBetween (samples, from, from + 0.1);
+                if (f > 0.0) { low = std::min (low, f); high = std::max (high, f); }
+            }
+            return 1200.0 * std::log2 (high / low);
+        };
+        const double steadyCents = pitchSwingCents (clean);
+        const double wobbleCents = pitchSwingCents (sineWith ({ { "tapeOn", 1.0f }, { "tapeWarmth", 0.0f }, { "tapeWobble", 1.0f }, { "tapeHiss", 0.0f } }));
+        const double halfWobbleCents = pitchSwingCents (sineWith ({ { "tapeOn", 1.0f }, { "tapeWarmth", 0.0f }, { "tapeWobble", 0.5f }, { "tapeHiss", 0.0f } }));
+        std::cout << "tape pitch swing: Wobble 0 = " << steadyCents << " cents, 50 % = " << halfWobbleCents << " cents, 100 % = " << wobbleCents << " cents" << std::endl;
+        check (steadyCents < 1.0, "with Wobble at 0 the pitch stays put");
+        check (wobbleCents > 5.0 && wobbleCents < 40.0, "Wobble sways the pitch by a few cents, never wildly");
+        check (halfWobbleCents > 0.2 * wobbleCents && halfWobbleCents < 0.8 * wobbleCents, "half Wobble sways it about half as much");
+
+        // Hiss: steady quiet noise, even with no notes. Silent at 0.
+        auto hissRms = [&] (float hiss, bool tapeOn)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "tapeOn", tapeOn ? 1.0f : 0.0f);
+            setParam (processor, "tapeWarmth", 0.0f);
+            setParam (processor, "tapeWobble", 0.0f);
+            setParam (processor, "tapeHiss", hiss);
+
+            double sumSq = 0.0;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            const int blocks = (int) testSampleRate / blockSize;
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < blockSize; ++i)
+                        sumSq += buffer.getSample (c, i) * buffer.getSample (c, i);
+            }
+            return std::sqrt (sumSq / (2.0 * blocks * blockSize));
+        };
+        const double silentRms = hissRms (0.0f, true), quietRms = hissRms (0.2f, true), fullRms = hissRms (1.0f, true), offHiss = hissRms (1.0f, false);
+        std::cout << "tape hiss level: 0 = " << silentRms << ", 20 % = " << quietRms << ", 100 % = " << fullRms << std::endl;
+        check (silentRms == 0.0 && offHiss == 0.0, "no hiss with Hiss at 0, or with Tape off");
+        check (fullRms > 0.0005 && fullRms < 0.003, "full Hiss is a quiet noise (about -55 dB at the default Volume)");
+        check (quietRms > 0.1 * fullRms && quietRms < 0.4 * fullRms, "less Hiss is quieter");
+
+        // Everything on at once, at the extremes, on a high note: still clean.
+        const auto all = renderSamples ({ { "position", 2.0f / 3.0f }, { "distOn", 1.0f }, { "chorusOn", 1.0f }, { "delayOn", 1.0f }, { "reverbOn", 1.0f },
+                                          { "tapeOn", 1.0f }, { "tapeWarmth", 1.0f }, { "tapeWobble", 1.0f }, { "tapeHiss", 1.0f } }, noteHigh, 1.0f, 1.0f);
+        check (allFinite (all) && peakOf (all) < 2.0f, "all five effects at full, with Tape last, stay finite and under control");
+
+        // Turning Tape off and on again starts clean.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "tapeWobble", 1.0f);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            bool finite = true;
+            for (int b = 0; b < 200; ++b)
+            {
+                setParam (processor, "tapeOn", (b / 10) % 2 == 0 ? 1.0f : 0.0f); // flipping it on and off every 10 blocks
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, noteA3, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                    finite = finite && std::isfinite (buffer.getSample (0, i)) && std::abs (buffer.getSample (0, i)) < 1.0f;
+            }
+            check (finite, "switching Tape on and off while a note plays stays finite and below full scale");
+        }
+    }
+
     // ---- Updates ----
     {
         using namespace UpdateLogic;
