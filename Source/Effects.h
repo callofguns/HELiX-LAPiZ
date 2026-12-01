@@ -10,9 +10,9 @@
 #include "Lfo.h"
 
 // The effects after the synth, always in this order:
-//   Distortion -> Chorus -> Delay -> Reverb -> Tape
-// Each one has an on/off switch and is skipped completely when off. Tape comes last, as if the whole
-// sound (reverb and all) were recorded to tape.
+//   Distortion -> Chorus -> Delay -> Reverb -> Tape -> Half Time
+// Each one has an on/off switch and is skipped completely when off. Tape comes after the others, as if
+// the whole sound (reverb and all) were recorded to tape, and Half Time slows all of it down together.
 namespace Effects
 {
     // Pointers to the knob values, read once per audio block.
@@ -42,7 +42,17 @@ namespace Effects
         std::atomic<float>* tapeWarmth = nullptr;
         std::atomic<float>* tapeWobble = nullptr;
         std::atomic<float>* tapeHiss = nullptr;
+
+        std::atomic<float>* halfTimeOn = nullptr;
+        std::atomic<float>* halfTimeLength = nullptr;
     };
+
+    // Half Time: how long each slowed-down stretch is, in beats. Same order as the Length buttons.
+    static constexpr std::array<const char*, 3> halfTimeLengthNames { "1/4", "1/2", "1 bar" };
+    static constexpr std::array<double, 3> halfTimeLengthBeats { 1.0, 2.0, 4.0 };
+    inline constexpr int defaultHalfTimeLength = 1;   // 1/2
+    inline constexpr double halfTimeMaxSeconds = 6.0; // a bar at 40 BPM; slower songs use shorter stretches
+    inline constexpr double halfTimeFadeSeconds = 0.008; // the crossfade where one stretch hands over to the next
 
     // Tape: how far each knob goes when turned all the way up.
     inline constexpr float tapeMaxDriveGain = 4.5f;     // Warmth: how hard the tape is pushed into soft saturation
@@ -90,6 +100,11 @@ namespace Effects
             for (auto& line : tapeLines)
                 line.assign ((size_t) tapeSize, 0.0f);
             tapeWobbleAmount.reset (sampleRate, 0.05); // turning Wobble glides, so the pitch doesn't jump
+
+            const int halfTimeSize = (int) (halfTimeMaxSeconds * sampleRate) + 8;
+            for (auto& line : halfTimeLines)
+                line.assign ((size_t) halfTimeSize, 0.0f);
+            halfTimeWet.reset (sampleRate, 0.01); // switching on or off fades over 10 ms, so it doesn't click
             reset();
         }
 
@@ -115,12 +130,20 @@ namespace Effects
             tapeTone = { 0.0f, 0.0f };
             hissState = { 0x9E3779B9u, 0x7F4A7C15u };
             hissPrevious = { 0.0f, 0.0f };
+
+            for (auto& line : halfTimeLines)
+                std::fill (line.begin(), line.end(), 0.0f);
+            halfTimeWrite = 0;
+            halfTimeStart = halfTimeElapsed = 0.0;
+            halfTimeFade = 1.0f;
+            halfTimeWet.setCurrentAndTargetValue (0.0f);
         }
 
         // Latency added by the distortion's oversampling (it runs at 4x the sample rate so it doesn't alias).
         int getLatencySamples() const { return juce::roundToInt (oversampling.getLatencyInSamples()); }
 
-        void process (juce::AudioBuffer<float>& buffer, const Params& p, double bpm)
+        // songBeats: where the song is, in beats, at the start of this block, or -1 when the song isn't playing.
+        void process (juce::AudioBuffer<float>& buffer, const Params& p, double bpm, double songBeats = -1.0)
         {
             if (buffer.getNumChannels() < 2)
                 return; // the effects are stereo; a mono output plays the dry synth
@@ -133,6 +156,7 @@ namespace Effects
             if (p.reverbOn->load() > 0.5f) reverbBlock (buffer, p);
             if (p.tapeOn->load() > 0.5f)   tapeBlock (buffer, p);
             else                           tapeWobbleAmount.setCurrentAndTargetValue (0.0f);
+            halfTimeBlock (buffer, p, bpm, songBeats);
         }
 
     private:
@@ -362,6 +386,84 @@ namespace Effects
             }
         }
 
+        // Half Time: plays everything at half speed, so it sounds an octave lower and twice as slow, while staying
+        // in time with the song. The sound is cut into stretches (Length: 1/4, 1/2 or a bar). Each stretch plays
+        // the first half of what came in during it, slowed to fill the whole stretch; the second half is skipped.
+        // While the song plays, the stretches line up with its beats. Each one fades into the next over 8 ms.
+        // The sound is always recorded (even while off), so switching on mid-song has the past ready to play.
+        void halfTimeBlock (juce::AudioBuffer<float>& buffer, const Params& p, double bpm, double songBeats)
+        {
+            const int numSamples = buffer.getNumSamples();
+            const int size = (int) halfTimeLines[0].size();
+            const int lengthIndex = juce::jlimit (0, (int) halfTimeLengthBeats.size() - 1, juce::roundToInt (p.halfTimeLength->load()));
+            const double beats = halfTimeLengthBeats[(size_t) lengthIndex];
+            const double secondsPerBeat = 60.0 / juce::jmax (1.0, bpm);
+            const double stretch = juce::jmin (beats * secondsPerBeat, halfTimeMaxSeconds) * sampleRate; // in samples
+            const float fadeStep = 1.0f / (float) juce::jmax (1.0, halfTimeFadeSeconds * sampleRate);
+            halfTimeWet.setTargetValue (p.halfTimeOn->load() > 0.5f ? 1.0f : 0.0f);
+
+            // While the song plays, line the stretches up with its beats (and follow it when it jumps).
+            if (songBeats >= 0.0 && stretch < halfTimeMaxSeconds * sampleRate)
+            {
+                const double into = std::fmod (songBeats, beats) * secondsPerBeat * sampleRate;
+                if (std::abs (into - halfTimeElapsed) > 64.0)
+                    startStretch ((double) halfTimeWrite - into, into);
+            }
+
+            const bool listening = halfTimeWet.isSmoothing() || halfTimeWet.getTargetValue() > 0.0f;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                for (int c = 0; c < 2; ++c)
+                    halfTimeLines[c][(size_t) halfTimeWrite] = buffer.getSample (c, i);
+
+                if (halfTimeElapsed >= stretch)
+                    startStretch ((double) halfTimeWrite, 0.0);
+
+                if (listening)
+                {
+                    const float wet = halfTimeWet.getNextValue();
+                    const double now = halfTimeStart + halfTimeElapsed * 0.5;
+                    const double before = halfTimeOldStart + halfTimeOldElapsed * 0.5;
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        float slowed = readHalfTime (c, now, size);
+                        if (halfTimeFade < 1.0f)
+                            slowed = slowed * halfTimeFade + readHalfTime (c, before, size) * (1.0f - halfTimeFade);
+                        const float dry = buffer.getSample (c, i);
+                        buffer.setSample (c, i, dry + wet * (slowed - dry));
+                    }
+                }
+
+                halfTimeElapsed += 1.0;
+                halfTimeOldElapsed += 1.0;
+                halfTimeFade = juce::jmin (1.0f, halfTimeFade + fadeStep);
+                halfTimeWrite = (halfTimeWrite + 1) % size;
+            }
+        }
+
+        // A new stretch starts reading from `start` (a position in the recording), `elapsed` samples in.
+        // The one before keeps playing underneath for the crossfade.
+        void startStretch (double start, double elapsed)
+        {
+            halfTimeOldStart = halfTimeStart;
+            halfTimeOldElapsed = halfTimeElapsed;
+            halfTimeStart = start;
+            halfTimeElapsed = elapsed;
+            halfTimeFade = 0.0f;
+        }
+
+        float readHalfTime (int channel, double position, int size) const
+        {
+            position = std::fmod (position, (double) size);
+            if (position < 0.0)
+                position += (double) size;
+            const int i0 = juce::jmin ((int) position, size - 1);
+            const int i1 = (i0 + 1) % size;
+            const float frac = (float) (position - (double) i0);
+            const auto& line = halfTimeLines[channel];
+            return line[(size_t) i0] + frac * (line[(size_t) i1] - line[(size_t) i0]);
+        }
+
         double sampleRate = 44100.0;
         juce::AudioBuffer<float> dryCopy;
 
@@ -389,5 +491,13 @@ namespace Effects
         std::array<float, 2> tapeBump { 0.0f, 0.0f }, tapeTone { 0.0f, 0.0f };
         std::array<std::uint32_t, 2> hissState { 0x9E3779B9u, 0x7F4A7C15u };
         std::array<float, 2> hissPrevious { 0.0f, 0.0f };
+
+        // Half Time
+        std::vector<float> halfTimeLines[2];
+        int halfTimeWrite = 0;
+        double halfTimeStart = 0.0, halfTimeElapsed = 0.0;       // the stretch playing now
+        double halfTimeOldStart = 0.0, halfTimeOldElapsed = 0.0; // the one before, while it fades out
+        float halfTimeFade = 1.0f;
+        juce::SmoothedValue<float> halfTimeWet;
     };
 }

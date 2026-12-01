@@ -1483,6 +1483,115 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- Half Time ----
+    {
+        // A host that is playing, from a given song position (in beats), at 120 BPM.
+        struct PlayingHost : juce::AudioPlayHead
+        {
+            double beats = 0.0;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo info;
+                info.setBpm (120.0);
+                info.setPpqPosition (beats);
+                info.setIsPlaying (true);
+                return info;
+            }
+        };
+
+        // A held A3 sine with Half Time set up by `settings`; optionally flips Half Time on at block `switchOnAt`.
+        auto halfTimeRender = [] (std::initializer_list<Setting> settings, float seconds, PlayingHost* host = nullptr,
+                                  std::function<void (LapizAudioProcessor&, int)> eachBlock = {})
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "position", 0.0f);
+            for (auto& s : settings)
+                setParam (processor, s.first, s.second);
+            if (host != nullptr)
+                processor.setPlayHead (host);
+
+            const double startBeats = host != nullptr ? host->beats : 0.0;
+            std::vector<float> left;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            const int blocks = (int) (seconds * (float) testSampleRate) / blockSize;
+            for (int b = 0; b < blocks; ++b)
+            {
+                if (host != nullptr)
+                    host->beats = startBeats + (double) (b * blockSize) / testSampleRate * 2.0; // 120 BPM: 2 beats a second
+                if (eachBlock)
+                    eachBlock (processor, b);
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, noteA3, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                    left.push_back (buffer.getSample (0, i));
+            }
+            return left;
+        };
+        auto cents = [] (double hz, double reference) { return 1200.0 * std::log2 (hz / reference); };
+        auto biggestJump = [] (const std::vector<float>& s)
+        {
+            float jump = 0.0f;
+            for (size_t i = 1; i < s.size(); ++i)
+                jump = std::max (jump, std::abs (s[i] - s[i - 1]));
+            return jump;
+        };
+
+        {
+            LapizAudioProcessor processor;
+            check (processor.getState().getRawParameterValue ("halfTimeOn")->load() < 0.5f
+                       && juce::roundToInt (processor.getState().getRawParameterValue ("halfTimeLength")->load()) == Effects::defaultHalfTimeLength,
+                   "Half Time is off by default, with a Length of 1/2");
+        }
+
+        const auto plain = halfTimeRender ({}, 2.5f);
+        const auto offAgain = halfTimeRender ({ { "halfTimeOn", 0.0f }, { "halfTimeLength", 2.0f } }, 2.5f);
+        float offDifference = 0.0f;
+        for (size_t i = 0; i < plain.size(); ++i)
+            offDifference = std::max (offDifference, std::abs (plain[i] - offAgain[i]));
+        check (offDifference == 0.0f, "with Half Time off the sound is untouched");
+
+        // 120 BPM with no song playing: 1/2 = stretches of one second. In the middle of each, the note is an octave down.
+        const auto half = halfTimeRender ({ { "halfTimeOn", 1.0f } }, 3.0f);
+        const double halfHz1 = frequencyBetween (half, 1.1, 1.45), halfHz2 = frequencyBetween (half, 2.1, 2.45);
+        std::cout << "Half Time (1/2) on a 220 Hz note: " << halfHz1 << " Hz and " << halfHz2 << " Hz" << std::endl;
+        check (std::abs (cents (halfHz1, 110.0)) < 5.0 && std::abs (cents (halfHz2, 110.0)) < 5.0, "Half Time plays the note an octave lower (half speed)");
+        check (allFinite (half) && biggestJump (half) < 0.1f, "Half Time hands over between stretches without a click");
+
+        const auto quarter = halfTimeRender ({ { "halfTimeOn", 1.0f }, { "halfTimeLength", 0.0f } }, 2.0f);
+        const auto bar = halfTimeRender ({ { "halfTimeOn", 1.0f }, { "halfTimeLength", 2.0f } }, 5.0f);
+        check (std::abs (cents (frequencyBetween (quarter, 0.6, 0.85), 110.0)) < 5.0
+                   && std::abs (cents (frequencyBetween (bar, 2.2, 3.6), 110.0)) < 5.0,
+               "Half Time works with every Length (1/4 and 1 bar)");
+
+        // Switching it on and off while a note plays fades, so it never clicks.
+        const auto flipping = halfTimeRender ({}, 3.0f, nullptr,
+                                              [] (LapizAudioProcessor& p, int b) { setParam (p, "halfTimeOn", (b / 23) % 2 == 1 ? 1.0f : 0.0f); });
+        check (allFinite (flipping) && biggestJump (flipping) < 0.1f, "switching Half Time on and off while a note plays doesn't click");
+
+        // In time with the song: starting half way into a 1/2 stretch (beat 1), the first half second only has what came
+        // before the note (silence); from the next stretch (beat 2, half a second in) the note plays, an octave down.
+        PlayingHost host;
+        host.beats = 1.0;
+        const auto synced = halfTimeRender ({ { "halfTimeOn", 1.0f } }, 1.2f, &host);
+        double early = 0.0;
+        for (size_t i = (size_t) (0.05 * testSampleRate); i < (size_t) (0.45 * testSampleRate); ++i)
+            early = std::max (early, (double) std::abs (synced[i]));
+        std::cout << "Half Time following the song: loudest before the next stretch " << early
+                  << ", then " << frequencyBetween (synced, 0.6, 0.95) << " Hz" << std::endl;
+        check (early < 1.0e-3 && std::abs (cents (frequencyBetween (synced, 0.6, 0.95), 110.0)) < 5.0,
+               "Half Time's stretches line up with the song's beats");
+
+        const auto everything = renderSamples ({ { "position", 2.0f / 3.0f }, { "distOn", 1.0f }, { "chorusOn", 1.0f }, { "delayOn", 1.0f },
+                                                 { "reverbOn", 1.0f }, { "tapeOn", 1.0f }, { "halfTimeOn", 1.0f }, { "halfTimeLength", 2.0f } },
+                                               noteHigh, 1.5f, 1.5f);
+        check (allFinite (everything) && peakOf (everything) < 2.0f, "Half Time with every effect on stays finite and under control");
+    }
+
     // ---- Updates ----
     {
         using namespace UpdateLogic;

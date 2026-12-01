@@ -50,7 +50,8 @@ LapizAudioProcessor::LapizAudioProcessor()
                      raw ("chorusOn"), raw ("chorusRate"), raw ("chorusDepth"), raw ("chorusMix"),
                      raw ("delayOn"), raw ("delayDivision"), raw ("delayFeedback"), raw ("delayMix"),
                      raw ("reverbOn"), raw ("reverbSize"), raw ("reverbDamping"), raw ("reverbMix"),
-                     raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss") };
+                     raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss"),
+                     raw ("halfTimeOn"), raw ("halfTimeLength") };
 
     synth.addSound (new LapizSound());
 }
@@ -162,6 +163,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<Param> (juce::ParameterID { "tapeWobble", 1 }, "Tape Wobble", Range (0.0f, 1.0f), 0.3f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "tapeHiss", 1 }, "Tape Hiss", Range (0.0f, 1.0f), 0.2f));
 
+    // Half Time: everything at half speed, in time with the song (see Effects.h). Automate it for half-time drops.
+    onSwitch ("halfTimeOn", "Half Time On");
+    juce::StringArray halfTimeLengths;
+    for (auto* name : Effects::halfTimeLengthNames)
+        halfTimeLengths.add (name);
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "halfTimeLength", 1 }, "Half Time Length",
+                                                              halfTimeLengths, Effects::defaultHalfTimeLength));
+
     return layout;
 }
 
@@ -184,6 +193,7 @@ void LapizAudioProcessor::advanceLfoClock (int numSamples)
     // The song's tempo (120 BPM when there is no host, as in the standalone app). The delay uses it too.
     bpm = 120.0;
     juce::Optional<double> songPosition;
+    songBeats = -1.0;
 
     if (auto* host = getPlayHead())
         if (auto position = host->getPosition())
@@ -191,7 +201,11 @@ void LapizAudioProcessor::advanceLfoClock (int numSamples)
             if (auto hostBpm = position->getBpm())
                 bpm = *hostBpm;
             if (position->getIsPlaying())
+            {
                 songPosition = position->getPpqPosition();
+                if (songPosition)
+                    songBeats = *songPosition;
+            }
         }
 
     if (parameters.getRawParameterValue ("lfoSync")->load() > 0.5f)
@@ -271,7 +285,7 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
     publishLiveState();
     analogSaturator.process (buffer, parameters.getRawParameterValue ("analog")->load());
-    effects.process (buffer, effectParams, bpm);
+    effects.process (buffer, effectParams, bpm, songBeats);
     buffer.applyGain (parameters.getRawParameterValue ("volume")->load());
 
     inBlock.store (false);
