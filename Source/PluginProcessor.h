@@ -135,6 +135,7 @@ private:
     Lfo::Clock lfoClock;
     double lfoCycles = 0.0; // the shared LFO's position, in cycles
     double bpm = 120.0;     // the song's tempo, read at the start of each block
+    double songBeats = -1.0; // where the song is (in beats) at the start of the block, or -1 when it isn't playing
     LiveState live;
 
     Effects::Chain effects;

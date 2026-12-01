@@ -80,7 +80,7 @@ namespace
               "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." } } },
 
         { "tapeOn", "Tape", "Tape emulation",
-          "Records everything to tape: warm and softly squashed, with a slow wobble and a little hiss. Makes digital sounds feel older.",
+          "Records everything to tape: warm and softly squashed, with a slow wobble and a little hiss.",
           "Turns the tape on or off.",
           { { "tapeWarmth", "Warmth", "Saturation", Format::percent,
               "Warmth (Saturation): how hard the tape is pushed. More rounds off the sharp edges, adds a little weight to the low end "
@@ -124,6 +124,41 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
         slot.onAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, info.onParamID, slot.onButton);
         showOnState (slot);
     }
+
+    // ---- Half Time ----
+    halfTimeButton.setClickingTogglesState (true);
+    Theme::setModule (halfTimeButton, Theme::Module::effects);
+    halfTimeButton.onStateChange = [this]
+    {
+        const auto text = halfTimeButton.getToggleState() ? "On" : "Off";
+        if (halfTimeButton.getButtonText() != text)
+            halfTimeButton.setButtonText (text);
+        for (auto& b : lengthButtons)
+            b.setAlpha (halfTimeButton.getToggleState() ? 1.0f : 0.5f);
+    };
+    addAndMakeVisible (halfTimeButton);
+    halfTimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "halfTimeOn", halfTimeButton);
+    halfTimeButton.onStateChange();
+    registerHelp (halfTimeButton, "Half Time: plays everything at half speed, so it sounds an octave lower and twice as slow, "
+                                  "while staying in time with the song. Automate it in FL Studio for half-time drops.");
+
+    lengthAttachment = std::make_unique<juce::ParameterAttachment> (
+        *state.getParameter ("halfTimeLength"),
+        [this] (float v) { for (int i = 0; i < 3; ++i) lengthButtons[(size_t) i].setToggleState (i == juce::roundToInt (v), juce::dontSendNotification); });
+
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& button = lengthButtons[(size_t) i];
+        button.setButtonText (Effects::halfTimeLengthNames[(size_t) i]);
+        button.setClickingTogglesState (true);
+        button.setRadioGroupId (3001);
+        Theme::setModule (button, Theme::Module::effects);
+        button.onClick = [this, i] { lengthAttachment->setValueAsCompleteGesture ((float) i); };
+        addAndMakeVisible (button);
+        registerHelp (button, "Length: how long each slowed-down stretch is (1/4 is one beat, 1 bar is four). Each stretch plays "
+                              "the first half of what you played in it, so longer stretches skip more. 1/2 suits most sounds.");
+    }
+    lengthAttachment->sendInitialUpdate();
 }
 
 void EffectsPage::showOnState (Slot& slot)
@@ -140,6 +175,18 @@ void EffectsPage::showOnState (Slot& slot)
 void EffectsPage::paint (juce::Graphics& g)
 {
     const auto& p = Theme::get();
+
+    // Half Time strip
+    g.setColour (p.panel);
+    g.fillRoundedRectangle (halfTimeStrip, 10.0f);
+    g.setColour (p.ink);
+    g.setFont (Theme::bold (16.0f));
+    g.drawText ("Half Time", halfTimeTitle, juce::Justification::centredLeft);
+    g.setColour (p.soft);
+    g.setFont (Theme::regular (13.0f));
+    g.drawText ("Length", lengthLabel, juce::Justification::centredRight);
+    g.drawFittedText ("Everything at half speed: an octave lower and twice as slow, in time with the song.",
+                      halfTimeBlurb, juce::Justification::centredLeft, 2);
 
     for (size_t s = 0; s < slots.size(); ++s)
     {
@@ -170,6 +217,27 @@ void EffectsPage::paint (juce::Graphics& g)
 void EffectsPage::resized()
 {
     auto area = getLocalBounds().reduced (pagePadding, 8);
+
+    // Half Time along the bottom: title, switch, Length, then what it does.
+    {
+        auto strip = area.removeFromBottom (46);
+        area.removeFromBottom (10);
+        halfTimeStrip = strip.toFloat();
+        auto row = strip.reduced (14, 8);
+        halfTimeTitle = row.removeFromLeft (92);
+        halfTimeButton.setBounds (row.removeFromLeft (70));
+        row.removeFromLeft (8);
+        lengthLabel = row.removeFromLeft (56);
+        row.removeFromLeft (8);
+        for (auto& button : lengthButtons)
+        {
+            button.setBounds (row.removeFromLeft (58));
+            row.removeFromLeft (6);
+        }
+        row.removeFromLeft (14);
+        halfTimeBlurb = row;
+    }
+
     const int panelWidth = (area.getWidth() - 4 * panelGap) / 5;
 
     for (auto& slot : slots)

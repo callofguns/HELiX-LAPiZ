@@ -6,10 +6,10 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Simple** tab: pick a wavetable, shape the tone with a filter, add analog drift and warmth with one knob, and set how notes start and end.
 - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
 - **Advanced** tab: filter envelope, an LFO ("Wobble") and unison ("Thickness": up to 8 detuned copies per note).
-- **Effects** tab: distortion, chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss).
+- **Effects** tab: distortion, chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
 - **Piano**: a keyboard along the bottom of the window. Click or drag across the keys to play without a MIDI keyboard; notes from FL Studio light up on it. Middle C is C5, as in FL Studio.
 - **Pitch wheel and mod wheel**: the wheels on your MIDI keyboard work, and so do the two wheels beside the piano. The pitch wheel bends notes (by 1, 2, 5, 7 or 12 semitones; the settings menu picks how far) and springs back to the middle. The mod wheel adds vibrato, opens the filter (turn Brightness down first) or moves the wave, as chosen in the settings menu. These two choices are yours, so changing sounds doesn't change them.
-- **Presets**: 102 built-in sounds, soft and magical, mostly pads and arps; save or load your own (Documents\LAPiZ\Presets).
+- **Presets**: 112 built-in sounds, soft and magical, mostly pads and arps (including ten warm, tape-style pads); save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list, or roll the die for **Surprise me**: a brand-new random sound, always a musical one.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 
