@@ -1592,6 +1592,51 @@ int main (int argc, char** argv)
         check (allFinite (everything) && peakOf (everything) < 2.0f, "Half Time with every effect on stays finite and under control");
     }
 
+    // ---- Bass presets: the low end stays in the middle ----
+    {
+        // Plays a low C (C2 in FL Studio's naming) and compares the left/right difference to the sum, below about 150 Hz.
+        auto lowSideRatio = [] (int presetIndex)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            processor.loadFactoryPreset (presetIndex);
+
+            const float coeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 150.0f / (float) testSampleRate);
+            float lowL = 0.0f, lowR = 0.0f;
+            double mid = 0.0, side = 0.0;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            for (int b = 0; b < (int) testSampleRate / blockSize; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 36, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    lowL += coeff * (buffer.getSample (0, i) - lowL);
+                    lowR += coeff * (buffer.getSample (1, i) - lowR);
+                    mid += (double) (lowL + lowR) * (lowL + lowR);
+                    side += (double) (lowL - lowR) * (lowL - lowR);
+                }
+            }
+            return mid > 0.0 ? std::sqrt (side / mid) : 1.0;
+        };
+
+        double worst = 0.0;
+        juce::String worstName;
+        const auto& presets = FactoryPresets::list();
+        for (int i = 0; i < (int) presets.size(); ++i)
+            if (juce::String (presets[(size_t) i].category) == "Bass")
+            {
+                const double ratio = lowSideRatio (i);
+                if (ratio > worst) { worst = ratio; worstName = presets[(size_t) i].name; }
+            }
+        std::cout << "bass presets: widest low end is " << worstName << " (side/mid " << worst << ")" << std::endl;
+        check (worst < 0.25, "every bass preset keeps its low end in the middle, so it stays solid in mono");
+    }
+
     // ---- Updates ----
     {
         using namespace UpdateLogic;
