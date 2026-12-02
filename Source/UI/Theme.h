@@ -93,4 +93,73 @@ namespace Theme
         juce::SharedResourcePointer<Fonts> fonts;
         return juce::Font (juce::FontOptions().withTypeface (fonts->bold).withHeight (size));
     }
+    // A "quiet" button shows its chosen state in gray instead of a bright colour (category grids, small choices).
+    inline void setQuiet (juce::Component& c)       { c.getProperties().set ("quiet", true); }
+    inline bool isQuiet (const juce::Component& c)  { return (bool) c.getProperties().getWithDefault ("quiet", false); }
+
+    // ---- Squircle corners ----
+    // Every rounded shape in LAPiZ uses Apple-style "continuous" corners (a squircle): the curve eases in from the
+    // straight edge instead of starting suddenly, as a plain rounded corner does. It's built the way Figma's
+    // corner smoothing is (60 %): a short bezier from the edge, a smaller circular arc, and a bezier back out.
+    // `radius` is the size of a plain rounded corner it replaces; the squircle uses a little more of the edge,
+    // so it reads as just as round.
+    inline juce::Path squircle (juce::Rectangle<float> r, float radius, float smoothing = 0.6f)
+    {
+        juce::Path path;
+        if (r.isEmpty())
+            return path;
+
+        radius = juce::jmax (0.0f, radius * 1.15f);
+        const float half = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+        radius = juce::jmin (radius, half);
+        if (radius <= 0.0f)
+        {
+            path.addRectangle (r);
+            return path;
+        }
+        smoothing = juce::jlimit (0.0f, smoothing, half / radius - 1.0f); // the curve can't use more than half an edge
+
+        const float p = (1.0f + smoothing) * radius;
+        const float arcDegrees = 90.0f * (1.0f - smoothing);
+        const float arcChord = std::sin (juce::degreesToRadians (arcDegrees * 0.5f)) * radius * juce::MathConstants<float>::sqrt2;
+        const float alpha = (90.0f - arcDegrees) * 0.5f;
+        const float p3ToP4 = radius * std::tan (juce::degreesToRadians (alpha * 0.5f));
+        const float beta = 45.0f * smoothing;
+        const float c = p3ToP4 * std::cos (juce::degreesToRadians (beta));
+        const float d = c * std::tan (juce::degreesToRadians (beta));
+        const float b = (p - arcChord - c - d) / 3.0f;
+        const float a = 2.0f * b;
+        const float arcK = 4.0f / 3.0f * std::tan (juce::degreesToRadians (arcDegrees) * 0.25f);
+
+        using P = juce::Point<float>;
+        // One corner at `corner`, arriving along direction u and leaving along v (clockwise on screen).
+        auto addCorner = [&] (P corner, P u, P v, bool first)
+        {
+            auto at = [&] (float x, float y) { return corner + u * x + v * y; };
+            const P start = at (-p, 0.0f);
+            if (first) path.startNewSubPath (start); else path.lineTo (start);
+            const P a1 = at (-p + a + b + c, d), a2 = at (-d, p - a - b - c);
+            path.cubicTo (at (-p + a, 0.0f), at (-p + a + b, 0.0f), a1);
+            const P centre = at (-radius, radius);
+            auto tangent = [&] (P q) { const P r0 = (q - centre) / radius; return P (-r0.y, r0.x); };
+            path.cubicTo (a1 + tangent (a1) * (arcK * radius), a2 - tangent (a2) * (arcK * radius), a2);
+            path.cubicTo (at (0.0f, p - a - b), at (0.0f, p - a), at (0.0f, p));
+        };
+        addCorner (r.getTopRight(),    { 1, 0 },  { 0, 1 },  true);
+        addCorner (r.getBottomRight(), { 0, 1 },  { -1, 0 }, false);
+        addCorner (r.getBottomLeft(),  { -1, 0 }, { 0, -1 }, false);
+        addCorner (r.getTopLeft(),     { 0, -1 }, { 1, 0 },  false);
+        path.closeSubPath();
+        return path;
+    }
+
+    inline void fillSquircle (juce::Graphics& g, juce::Rectangle<float> r, float radius)
+    {
+        g.fillPath (squircle (r, radius));
+    }
+
+    inline void strokeSquircle (juce::Graphics& g, juce::Rectangle<float> r, float radius, float thickness)
+    {
+        g.strokePath (squircle (r.reduced (thickness * 0.5f), radius), juce::PathStrokeType (thickness));
+    }
 }

@@ -11,6 +11,9 @@
 class WaveformView : public juce::Component, private juce::Timer
 {
 public:
+    // The Play page shows the waves straight on its panel, without the dark box.
+    void setDrawBackground (bool shouldDraw) { drawBackground = shouldDraw; repaint(); }
+
     explicit WaveformView (LapizAudioProcessor& processorToShow)
         : processor (processorToShow),
           position (processorToShow.getState().getRawParameterValue ("position"))
@@ -22,8 +25,11 @@ public:
     {
         const auto& p = Theme::get();
         const auto bounds = getLocalBounds().toFloat();
-        g.setColour (p.well);
-        g.fillRoundedRectangle (bounds, 6.0f);
+        if (drawBackground)
+        {
+            g.setColour (p.well);
+            Theme::fillSquircle (g, bounds, 6.0f);
+        }
 
         const auto table = processor.getTable();
         if (table == nullptr)
@@ -101,6 +107,8 @@ public:
     }
 
 private:
+    bool drawBackground = true;
+
     float currentPosition() const
     {
         const float live = processor.getLive().position.load();

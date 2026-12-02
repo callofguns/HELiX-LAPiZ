@@ -118,6 +118,43 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // Presets you loaded most recently, newest first (same "factory:" / "file:" keys as favorites), up to 20.
+    inline juce::StringArray loadRecent()
+    {
+        juce::PropertiesFile file (fileOptions());
+        auto recent = juce::StringArray::fromLines (file.getValue ("recent"));
+        recent.removeEmptyStrings();
+        return recent;
+    }
+
+    inline void addRecent (const juce::String& key)
+    {
+        if (key.isEmpty())
+            return;
+        auto recent = loadRecent();
+        recent.removeString (key);
+        recent.insert (0, key);
+        while (recent.size() > 20)
+            recent.remove (recent.size() - 1);
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("recent", recent.joinIntoString ("\n"));
+        file.saveIfNeeded();
+    }
+
+    // Which view LAPiZ opens on: "play" (the preset library) or "edit" (the full synth).
+    inline juce::String loadView()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return file.getValue ("view", "play") == "edit" ? "edit" : "play";
+    }
+
+    inline void saveView (const juce::String& view)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("view", view);
+        file.saveIfNeeded();
+    }
+
     // Starred presets, so they're easy to find. A built-in preset is stored as "factory:<name>",
     // one of yours as "file:<full path>".
     inline juce::StringArray loadFavorites()

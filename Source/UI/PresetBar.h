@@ -32,6 +32,10 @@ public:
 
     ~PresetBar() override { processor.removeChangeListener (this); }
 
+    // Called when the star is clicked, so the library's stars can follow; refreshStar() is the other way round.
+    std::function<void()> onFavoritesChanged;
+    void refreshStar() { refresh(); }
+
     // The individual parts, so the editor can give each its own hover help.
     juce::Button& getNameButton()     { return nameButton; }
     juce::Button& getPreviousButton() { return previous; }
@@ -145,6 +149,8 @@ private:
             favorites.add (key);
         Settings::saveFavorites (favorites);
         refresh();
+        if (onFavoritesChanged)
+            onFavoritesChanged();
     }
 
     void step (int delta)

@@ -135,6 +135,7 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
             halfTimeButton.setButtonText (text);
         for (auto& b : lengthButtons)
             b.setAlpha (halfTimeButton.getToggleState() ? 1.0f : 0.5f);
+        repaint();
     };
     addAndMakeVisible (halfTimeButton);
     halfTimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "halfTimeOn", halfTimeButton);
@@ -170,6 +171,7 @@ void EffectsPage::showOnState (Slot& slot)
 
     for (auto& knob : slot.knobs)
         knob->setAlpha (on ? 1.0f : 0.4f);
+    repaint(); // the panel's border shows whether it's on
 }
 
 void EffectsPage::paint (juce::Graphics& g)
@@ -178,7 +180,9 @@ void EffectsPage::paint (juce::Graphics& g)
 
     // Half Time strip
     g.setColour (p.panel);
-    g.fillRoundedRectangle (halfTimeStrip, 10.0f);
+    Theme::fillSquircle (g, halfTimeStrip, Panel::panelRadius);
+    g.setColour (halfTimeButton.getToggleState() ? Theme::moduleColour (Theme::Module::effects) : p.edge);
+    Theme::strokeSquircle (g, halfTimeStrip, Panel::panelRadius, 1.5f);
     g.setColour (p.ink);
     g.setFont (Theme::bold (16.0f));
     g.drawText ("Half Time", halfTimeTitle, juce::Justification::centredLeft);
@@ -191,7 +195,7 @@ void EffectsPage::paint (juce::Graphics& g)
     for (size_t s = 0; s < slots.size(); ++s)
     {
         const auto& slot = slots[s];
-        Panel::draw (g, slot.panel, Theme::Module::effects, juce::String ((int) s + 1), slot.title, slot.subtitle);
+        Panel::draw (g, slot.panel, Theme::Module::effects, juce::String ((int) s + 1), slot.title, slot.subtitle, slot.onButton.getToggleState());
 
         g.setColour (p.soft);
         g.setFont (Theme::regular (13.0f));

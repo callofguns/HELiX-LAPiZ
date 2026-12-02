@@ -44,7 +44,7 @@ public:
         const auto& p = Theme::get();
         const auto bounds = getLocalBounds().toFloat();
         g.setColour (p.well);
-        g.fillRoundedRectangle (bounds, 6.0f);
+        Theme::fillSquircle (g, bounds, 6.0f);
 
         auto area = bounds.reduced (14.0f, 16.0f);
         const int s = (int) shape->load();
@@ -106,17 +106,17 @@ public:
         if (on)
         {
             g.setColour (p.motion);
-            g.fillRoundedRectangle (r, 6.0f);
+            Theme::fillSquircle (g, r, 6.0f);
         }
         else
         {
             if (highlighted || down)
             {
                 g.setColour (p.well);
-                g.fillRoundedRectangle (r, 6.0f);
+                Theme::fillSquircle (g, r, 6.0f);
             }
             g.setColour (p.edge);
-            g.drawRoundedRectangle (r, 6.0f, 1.0f);
+            Theme::strokeSquircle (g, r, 6.0f, 1.0f);
         }
 
         const auto icon = r.withSizeKeepingCentre (juce::jmin (30.0f, r.getWidth() - 12.0f), r.getHeight() - 14.0f);

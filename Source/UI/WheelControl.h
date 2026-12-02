@@ -29,9 +29,9 @@ public:
         const auto track = getLocalBounds().toFloat().reduced (1.0f);
 
         g.setColour (p.well);
-        g.fillRoundedRectangle (track, 5.0f);
+        Theme::fillSquircle (g, track, 5.0f);
         g.setColour (p.edge);
-        g.drawRoundedRectangle (track, 5.0f, 1.0f);
+        Theme::strokeSquircle (g, track, 5.0f, 1.0f);
 
         // The part of the track between rest and the handle lights up, in the Sound color.
         const float restY = yFor (0.0f);
@@ -54,7 +54,7 @@ public:
         const auto handle = juce::Rectangle<float> (track.getX() + 2.0f, handleY - handleHeight * 0.5f,
                                                     track.getWidth() - 4.0f, handleHeight);
         g.setColour (isMouseButtonDown() ? p.sound : p.ink);
-        g.fillRoundedRectangle (handle, 3.0f);
+        Theme::fillSquircle (g, handle, 3.0f);
         g.setColour (p.onAccent.withAlpha (0.55f));
         for (int i = -1; i <= 1; ++i)
             g.drawHorizontalLine (juce::roundToInt (handle.getCentreY()) + 3 * i, handle.getX() + 4.0f, handle.getRight() - 4.0f);

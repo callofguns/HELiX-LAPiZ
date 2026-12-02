@@ -29,6 +29,7 @@ struct VoiceParams
     std::atomic<float>* filterType = nullptr;
     std::atomic<float>* cutoff     = nullptr;
     std::atomic<float>* resonance  = nullptr;
+    std::atomic<float>* filterSlope = nullptr; // 1 = steep (24 dB per octave: the filter runs twice)
 
     // Filter envelope
     std::atomic<float>* fenvAttack  = nullptr;
@@ -93,6 +94,7 @@ public:
         if (newRate > 0.0)
         {
             filter.prepare (newRate); // left and right, for unison copies spread across the stereo field
+            steepFilter.prepare (newRate);
             cutoffSmoother.reset (newRate, 0.02); // 20 ms glide so moving the knob doesn't crackle
         }
     }
@@ -149,6 +151,7 @@ public:
 
         // Start the filter at its current setting (no sweep from an old value).
         filter.reset();
+        steepFilter.reset();
         updateFilter (true);
         currentCutoffHz = -1.0f;
     }
@@ -203,6 +206,8 @@ public:
         const double sampleRate = getSampleRate();
         const float analog = params.analog->load();
         filter.setWarmth (analog);
+        steepFilter.setWarmth (analog);
+        const bool steep = params.filterSlope->load() > 0.5f;
         const float subLevel = params.sub->load() * maxSubLevel;
 
         // Pitch wheel and mod wheel. They move smoothly from where they were at the end of the last block
@@ -306,6 +311,7 @@ public:
             if (cutoffHz != currentCutoffHz)
             {
                 filter.setCutoffFrequency (cutoffHz);
+                steepFilter.setCutoffFrequency (cutoffHz);
                 currentCutoffHz = cutoffHz;
             }
 
@@ -353,8 +359,14 @@ public:
                 subPhase -= 1.0f;
 
             const float envelope = adsr.getNextSample() * filterGain * gain;
-            left = filter.processSample (0, left) * envelope;
-            right = copies > 1 ? filter.processSample (1, right) * envelope : left; // one copy is centred: both sides match
+            left = filter.processSample (0, left);
+            if (steep)
+                left = steepFilter.processSample (0, left);
+            left *= envelope;
+            if (copies > 1)
+                right = (steep ? steepFilter.processSample (1, filter.processSample (1, right)) : filter.processSample (1, right)) * envelope;
+            else
+                right = left; // one copy is centred: both sides match
 
             if (output.getNumChannels() >= 2)
             {
@@ -405,6 +417,8 @@ private:
 
         filter.setType (type);
         filter.setResonance (q);
+        steepFilter.setType (type);
+        steepFilter.setResonance (FilterMath::resonanceToQ (0.0f)); // the second pass is plain, so Emphasis isn't doubled
 
         // JUCE's band-pass gets louder as Q rises; scaling by 1/Q keeps its peak at 0 dB.
         filterGain = type == FilterMath::bandPass ? 1.0f / q : 1.0f;
@@ -422,6 +436,7 @@ private:
     VoiceParams params;
     juce::ADSR adsr, filterEnvelope;
     Analog::WarmFilter filter;
+    Analog::WarmFilter steepFilter; // the second pass when the Slope is steep
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmoother { 20000.0f };
 
     double noteFrequency = 440.0;

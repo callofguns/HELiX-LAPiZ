@@ -3,22 +3,24 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Theme.h"
 
-// The rounded panels both pages are built from: a band of the module's colour along the top,
+// The rounded panels the pages are built from: a squircle with a border in the module's colour,
 // a title (with an optional step number) and a short line saying what the panel is for.
 namespace Panel
 {
     inline constexpr int titleHeight = 50;
+    inline constexpr float panelRadius = 12.0f;
 
     inline void draw (juce::Graphics& g, juce::Rectangle<float> rect, Theme::Module module,
-                      const juce::String& number, const juce::String& title, const juce::String& subtitle)
+                      const juce::String& number, const juce::String& title, const juce::String& subtitle,
+                      bool active = true) // an effect that's switched off gets a gray border
     {
         const auto& p = Theme::get();
-        const auto colour = Theme::moduleColour (module);
+        const auto colour = active ? Theme::moduleColour (module) : p.edge;
 
-        g.setColour (colour);
-        g.fillRoundedRectangle (rect, 10.0f);
         g.setColour (p.panel);
-        g.fillRoundedRectangle (rect.withTrimmedTop (4.0f), 10.0f);
+        Theme::fillSquircle (g, rect, panelRadius);
+        g.setColour (colour);
+        Theme::strokeSquircle (g, rect, panelRadius, 1.5f);
 
         auto header = rect.reduced (14.0f, 0.0f).withTrimmedTop (12.0f).removeFromTop ((float) titleHeight - 12.0f);
         auto titleRow = header.removeFromTop (22.0f);

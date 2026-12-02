@@ -23,6 +23,7 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.filterType = parameters.getRawParameterValue ("filterType");
     voiceParams.cutoff     = parameters.getRawParameterValue ("cutoff");
     voiceParams.resonance  = parameters.getRawParameterValue ("resonance");
+    voiceParams.filterSlope = parameters.getRawParameterValue ("filterSlope");
     voiceParams.fenvAttack  = parameters.getRawParameterValue ("fenvAttack");
     voiceParams.fenvDecay   = parameters.getRawParameterValue ("fenvDecay");
     voiceParams.fenvSustain = parameters.getRawParameterValue ("fenvSustain");
@@ -87,6 +88,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
 
     layout.add (std::make_unique<Param> (juce::ParameterID { "resonance", 1 }, "Resonance",
                                          Range (0.0f, 1.0f), 0.0f));
+
+    // Slope: gentle (12 dB per octave) or steep (24 dB, the filter runs twice). Gentle by default.
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "filterSlope", 1 }, "Filter Slope Steep", false));
+
+    // High Pass (low cut): takes the lows out of the whole synth, before the effects. At 20 Hz it's off.
+    Range lowCutRange (20.0f, 2000.0f);
+    lowCutRange.setSkewForCentre (200.0f);
+    layout.add (std::make_unique<Param> (juce::ParameterID { "lowCut", 1 }, "High Pass", lowCutRange, 20.0f));
 
     // Analog: drift, note-to-note differences and warmth (see Analog.h). 0 is the clean digital sound.
     layout.add (std::make_unique<Param> (juce::ParameterID { "analog", 1 }, "Analog", Range (0.0f, 1.0f), 0.0f));
@@ -192,6 +201,9 @@ void LapizAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     synth.setCurrentPlaybackSampleRate (sampleRate);
     effects.prepare (sampleRate, samplesPerBlock);
     analogSaturator.prepare (sampleRate, samplesPerBlock);
+    lowCutFilter.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, 2 });
+    lowCutFilter.setType (juce::dsp::StateVariableTPTFilterType::highpass);
+    lowCutFilter.reset();
     setLatencySamples (effects.getLatencySamples());
 }
 
@@ -256,6 +268,22 @@ void LapizAudioProcessor::publishLiveState()
     live.lfoCycles.store (newest != nullptr ? newest->getLfoCycles() : lfoClock.cyclesAtBlockStart);
 }
 
+// High Pass: a 12 dB-per-octave low cut on the whole synth. At its lowest (20 Hz) it's skipped, so the sound is
+// exactly as before; turning it up glides the cutoff, so it doesn't click.
+void LapizAudioProcessor::applyLowCut (juce::AudioBuffer<float>& buffer)
+{
+    const float hz = parameters.getRawParameterValue ("lowCut")->load();
+    if (hz <= 20.5f || buffer.getNumChannels() < 1)
+    {
+        lowCutFilter.reset();
+        return;
+    }
+
+    lowCutFilter.setCutoffFrequency (juce::jmin (hz, (float) (getSampleRate() * 0.45)));
+    juce::dsp::AudioBlock<float> block (buffer);
+    lowCutFilter.process (juce::dsp::ProcessContextReplacing<float> (block));
+}
+
 // The pitch wheel and mod wheel from the host's MIDI. They're read from every channel, and the last move in the
 // block is the one that counts (the voices glide to it, so it never clicks).
 void LapizAudioProcessor::readWheels (const juce::MidiBuffer& midi)
@@ -298,6 +326,7 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
     publishLiveState();
+    applyLowCut (buffer);
     analogSaturator.process (buffer, parameters.getRawParameterValue ("analog")->load());
     effects.process (buffer, effectParams, bpm, songBeats);
     buffer.applyGain (parameters.getRawParameterValue ("volume")->load());

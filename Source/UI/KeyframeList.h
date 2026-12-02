@@ -41,9 +41,9 @@ public:
             const bool isSelected = i == selected;
 
             g.setColour (p.well);
-            g.fillRoundedRectangle (box, 6.0f);
+            Theme::fillSquircle (g, box, 6.0f);
             g.setColour (isSelected ? p.sound : p.edge);
-            g.drawRoundedRectangle (box, 6.0f, isSelected ? 2.0f : 1.0f);
+            Theme::strokeSquircle (g, box, 6.0f, isSelected ? 2.0f : 1.0f);
 
             g.setColour (isSelected ? p.sound : p.soft);
             g.setFont (isSelected ? Theme::bold (12.0f) : Theme::regular (12.0f));

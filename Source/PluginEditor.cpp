@@ -16,6 +16,8 @@ LapizView::LapizView (LapizAudioProcessor& p)
       wavesPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       advancedPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       effectsPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
+      library (p),
+      playPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       bendWheel (p.getWheels().bend, true, "Pitch bend wheel", "Bends the notes up and down. Springs back to the middle when you let go."),
       modWheel (p.getWheels().modWheel, false, "Mod wheel", "Adds vibrato, opens the filter or moves the wave, as chosen in the settings menu."),
       keyboard (p.getKeyboardState())
@@ -30,6 +32,18 @@ LapizView::LapizView (LapizAudioProcessor& p)
         tab->setRadioGroupId (1001);
         addAndMakeVisible (tab);
     }
+    // Play / Edit
+    for (auto* b : { &playButton, &editButton })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (1002);
+        addAndMakeVisible (b);
+    }
+    playButton.onClick = [this] { showView (true); };
+    editButton.onClick = [this] { showView (false); };
+    registerHelp (playButton, "Play: pick a sound from the library and shape it with the main controls.");
+    registerHelp (editButton, "Edit: the full synth, every control on four tabs (Simple, Waves, Advanced, Effects).");
+
     simpleTab.onClick   = [this] { showPage (Page::simple); };
     wavesTab.onClick    = [this] { showPage (Page::waves); };
     advancedTab.onClick = [this] { showPage (Page::advanced); };
@@ -54,6 +68,17 @@ LapizView::LapizView (LapizAudioProcessor& p)
     addChildComponent (wavesPage);
     addChildComponent (advancedPage);
     addChildComponent (effectsPage);
+    addChildComponent (library);
+    addChildComponent (playPage);
+    registerHelp (library.getSearch(), "Search: type part of a sound's name to find it.");
+    for (int i = 0; i < PresetLibrary::numCategories; ++i)
+        registerHelp (library.getCategoryButton (i), i == PresetLibrary::favorites ? "Favorites: the sounds you starred."
+                                                     : i == PresetLibrary::recent ? "Recent: the sounds you loaded last, newest first."
+                                                     : i == PresetLibrary::mine ? "Mine: the presets you saved (Documents\\LAPiZ\\Presets)."
+                                                     : "Show only this kind of sound. All shows every one.");
+    registerHelp (library.getList(), "Click a sound to play it. Click its star to add it to your favorites, or take it off.");
+    library.onFavoritesChanged = [this] { presetBar.refreshStar(); };
+    presetBar.onFavoritesChanged = [this] { library.refreshFavorites(); };
 
     addAndMakeVisible (bendWheel);
     addAndMakeVisible (modWheel);
@@ -69,6 +94,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
     const auto lastPage = Settings::loadPage();
     showPage (lastPage == "waves" ? Page::waves : lastPage == "advanced" ? Page::advanced
             : lastPage == "effects" ? Page::effects : Page::simple);
+    showView (Settings::loadView() == "play");
 
     setSize (designWidth, designHeight);
 
@@ -180,6 +206,7 @@ void LapizView::setLook (Theme::Look look)
     Theme::currentLook() = look;
     Settings::saveLook (look);
     lookAndFeel.refreshColours();
+    library.refreshLook();
     repaint();
 }
 
@@ -194,12 +221,30 @@ void LapizView::registerHelp (juce::Component& component, const juce::String& te
         knob->getSlider().setHelpText (text);
 }
 
+void LapizView::showView (bool play)
+{
+    playing = play;
+    playButton.setToggleState (play, juce::dontSendNotification);
+    editButton.setToggleState (! play, juce::dontSendNotification);
+    library.setVisible (play);
+    playPage.setVisible (play);
+    for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
+        tab->setVisible (! play);
+
+    const bool simple = simpleTab.getToggleState(), waves = wavesTab.getToggleState(), advanced = advancedTab.getToggleState();
+    simplePage.setVisible (! play && simple);
+    wavesPage.setVisible (! play && waves);
+    advancedPage.setVisible (! play && advanced);
+    effectsPage.setVisible (! play && ! simple && ! waves && ! advanced);
+    Settings::saveView (play ? "play" : "edit");
+}
+
 void LapizView::showPage (Page page)
 {
-    simplePage.setVisible (page == Page::simple);
-    wavesPage.setVisible (page == Page::waves);
-    advancedPage.setVisible (page == Page::advanced);
-    effectsPage.setVisible (page == Page::effects);
+    simplePage.setVisible (! playing && page == Page::simple);
+    wavesPage.setVisible (! playing && page == Page::waves);
+    advancedPage.setVisible (! playing && page == Page::advanced);
+    effectsPage.setVisible (! playing && page == Page::effects);
 
     simpleTab.setToggleState (page == Page::simple, juce::dontSendNotification);
     wavesTab.setToggleState (page == Page::waves, juce::dontSendNotification);
@@ -278,21 +323,13 @@ void LapizView::resized()
 {
     auto area = getLocalBounds();
 
-    auto header = area.removeFromTop (headerHeight).reduced (20, 12);
+    // Header: the LAPiZ name, the preset bar (lined up with the Play page), Play / Edit and the settings button.
+    auto header = area.removeFromTop (headerHeight).reduced (20, 11);
     settingsButton.setBounds (header.removeFromRight (36));
     header.removeFromRight (12);
-    effectsTab.setBounds (header.removeFromRight (86));
-    header.removeFromRight (6);
-    advancedTab.setBounds (header.removeFromRight (86));
-    header.removeFromRight (6);
-    wavesTab.setBounds (header.removeFromRight (86));
-    header.removeFromRight (6);
-    simpleTab.setBounds (header.removeFromRight (86));
-
-    // The preset bar sits between the LAPiZ name and the tabs.
-    header.removeFromLeft (110);
-    header.removeFromRight (16);
-    presetBar.setBounds (header);
+    editButton.setBounds (header.removeFromRight (66));
+    playButton.setBounds (header.removeFromRight (66));
+    presetBar.setBounds (header.withX (12 + libraryWidth + 10).withWidth (396));
 
     area.removeFromBottom (footerHeight);
     auto keyboardRow = area.removeFromBottom (keyboardHeight).reduced (20, 0).withTrimmedBottom (4);
@@ -301,10 +338,25 @@ void LapizView::resized()
     modWheel.setBounds (keyboardRow.removeFromLeft (26));
     keyboardRow.removeFromLeft (10);
     keyboard.setBounds (keyboardRow);
-    simplePage.setBounds (area);
-    wavesPage.setBounds (area);
-    advancedPage.setBounds (area);
-    effectsPage.setBounds (area);
+
+    // Play: the library on the left, the Play page beside it.
+    auto play = area.withTrimmedBottom (8).reduced (12, 0);
+    library.setBounds (play.removeFromLeft (libraryWidth));
+    play.removeFromLeft (10);
+    playPage.setBounds (play);
+
+    // Edit: a row of tabs, then the page.
+    auto edit = area;
+    auto tabs = edit.removeFromTop (tabsHeight).reduced (20, 4).withTrimmedBottom (2);
+    for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
+    {
+        tab->setBounds (tabs.removeFromLeft (86));
+        tabs.removeFromLeft (6);
+    }
+    simplePage.setBounds (edit);
+    wavesPage.setBounds (edit);
+    advancedPage.setBounds (edit);
+    effectsPage.setBounds (edit);
 }
 
 //==============================================================================

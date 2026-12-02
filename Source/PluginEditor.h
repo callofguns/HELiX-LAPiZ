@@ -8,7 +8,9 @@
 #include "UI/EffectsPage.h"
 #include "UI/LapizLookAndFeel.h"
 #include "UI/PianoKeyboard.h"
+#include "UI/PlayPage.h"
 #include "UI/PresetBar.h"
+#include "UI/PresetLibrary.h"
 #include "UI/SimplePage.h"
 #include "UI/WheelControl.h"
 #include "UI/WavesPage.h"
@@ -52,13 +54,15 @@ private:
     }
 };
 
-// Everything in the plugin window: header with tabs and the settings button, the page below it,
-// a piano keyboard, and a help bar along the bottom. It's always laid out at its design size
-// (900 x 644); the editor below scales it to whatever size the window is.
+// Everything in the plugin window. The header has the preset bar, the Play / Edit switch and the settings button.
+//   Play: the preset library on the left and the Play page (the waves, Attack, Release and the quick cards).
+//   Edit: the full synth, on four tabs (Simple, Waves, Advanced, Effects) in a row under the header.
+// A piano keyboard and a help bar run along the bottom of both. It's always laid out at its design size
+// (1000 x 684); the editor below scales it to whatever size the window is.
 class LapizView : public juce::Component, private juce::ChangeListener
 {
 public:
-    static constexpr int designWidth = 900, designHeight = 644;
+    static constexpr int designWidth = 1000, designHeight = 684;
 
     explicit LapizView (LapizAudioProcessor&);
     ~LapizView() override;
@@ -77,13 +81,16 @@ private:
     void registerHelp (juce::Component& component, const juce::String& text);
     enum class Page { simple, waves, advanced, effects };
     void showPage (Page page);
+    void showView (bool play); // Play (library) or Edit (the tabs)
     void setHelpText (const juce::String& text);
     void showSettingsMenu();
     void setLook (Theme::Look look);
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     juce::String updateText() const; // shown in the footer instead of the version while there's news
 
-    static constexpr int headerHeight = 56;
+    static constexpr int headerHeight = 52;
+    static constexpr int tabsHeight = 40;      // Edit's row of tabs
+    static constexpr int libraryWidth = 226;
     static constexpr int footerHeight = 34;
     static constexpr int keyboardHeight = 64;
 
@@ -100,12 +107,16 @@ private:
     juce::String helpText;
 
     juce::TextButton simpleTab { "Simple" }, wavesTab { "Waves" }, advancedTab { "Advanced" }, effectsTab { "Effects" };
+    juce::TextButton playButton { "Play" }, editButton { "Edit" };
+    bool playing = true;
     PresetBar presetBar;
     SettingsButton settingsButton;
     SimplePage simplePage;
     WavesPage wavesPage;
     AdvancedPage advancedPage;
     EffectsPage effectsPage;
+    PresetLibrary library;
+    PlayPage playPage;
     WheelControl bendWheel, modWheel;
     PianoKeyboard keyboard;
     FocusRing focusRing;

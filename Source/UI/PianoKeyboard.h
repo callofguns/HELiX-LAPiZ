@@ -52,9 +52,9 @@ public:
         else if (isOver) fill = fill.interpolatedWith (p.sound, 0.18f);
 
         g.setColour (fill);
-        g.fillRoundedRectangle (key.withTrimmedTop (-4.0f), 4.0f); // round only the bottom corners
+        Theme::fillSquircle (g, key.withTrimmedTop (-4.0f), 4.0f); // round only the bottom corners
         g.setColour (p.edge);
-        g.drawRoundedRectangle (key.withTrimmedTop (-4.0f), 4.0f, 1.0f);
+        Theme::strokeSquircle (g, key.withTrimmedTop (-4.0f), 4.0f, 1.0f);
 
         // Label each C, so you can find your way around: C2 ... C9.
         if (note % 12 == 0)
@@ -76,7 +76,7 @@ public:
         else if (isOver) fill = fill.interpolatedWith (p.sound, 0.3f);
 
         g.setColour (fill);
-        g.fillRoundedRectangle (area.withTrimmedTop (-3.0f).reduced (0.5f, 0.0f), 3.0f);
+        Theme::fillSquircle (g, area.withTrimmedTop (-3.0f).reduced (0.5f, 0.0f), 3.0f);
     }
 
     juce::String getWhiteNoteText (int note) override

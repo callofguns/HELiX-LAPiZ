@@ -71,18 +71,19 @@ public:
 
         if (button.getToggleState())
         {
-            g.setColour (module == Theme::Module::none ? p.ink : Theme::moduleColour (module));
-            g.fillRoundedRectangle (r, 6.0f);
+            // "Quiet" buttons (the library's categories, Half Time's lengths) show their choice in gray.
+            g.setColour (Theme::isQuiet (button) ? p.edge : module == Theme::Module::none ? p.ink : Theme::moduleColour (module));
+            Theme::fillSquircle (g, r, 6.0f);
             return;
         }
 
         if (highlighted || down)
         {
             g.setColour (p.well);
-            g.fillRoundedRectangle (r, 6.0f);
+            Theme::fillSquircle (g, r, 6.0f);
         }
         g.setColour (p.edge);
-        g.drawRoundedRectangle (r, 6.0f, 1.0f);
+        Theme::strokeSquircle (g, r, 6.0f, 1.0f);
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool) override
@@ -91,11 +92,43 @@ public:
         const bool on = button.getToggleState();
         const auto module = Theme::moduleOf (button);
 
-        g.setColour ((on ? (module == Theme::Module::none ? p.ground : p.onAccent) : p.ink)
+        g.setColour ((on ? (Theme::isQuiet (button) ? p.ink : module == Theme::Module::none ? p.ground : p.onAccent)
+                         : (Theme::isQuiet (button) ? p.soft : p.ink))
                          .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.4f));
         g.setFont (on ? Theme::bold (14.0f) : Theme::regular (14.0f));
         // Long names (like "Haunted Music Box" in the preset bar) squeeze a little rather than getting cut off.
         g.drawFittedText (button.getButtonText(), button.getLocalBounds().reduced (3, 0), juce::Justification::centred, 1, 0.85f);
+    }
+
+    // Vertical sliders (Attack, Release and the Play page's cards): a thin track that fills from the bottom in the
+    // slider's module colour, with a light squircle handle.
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float, float,
+                           juce::Slider::SliderStyle style, juce::Slider& slider) override
+    {
+        if (style != juce::Slider::LinearVertical)
+        {
+            juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, 0.0f, 0.0f, style, slider);
+            return;
+        }
+
+        const auto& p = Theme::get();
+        const auto module = Theme::moduleOf (slider);
+        const float trackWidth = 5.0f;
+        const auto track = juce::Rectangle<float> ((float) x + ((float) width - trackWidth) * 0.5f, (float) y, trackWidth, (float) height);
+
+        g.setColour (p.well);
+        Theme::fillSquircle (g, track, trackWidth * 0.5f);
+        g.setColour (module == Theme::Module::none ? p.ink : Theme::moduleColour (module));
+        Theme::fillSquircle (g, track.withTop (sliderPos), trackWidth * 0.5f);
+
+        const float handleWidth = juce::jmin (24.0f, (float) width - 2.0f), handleHeight = 13.0f;
+        g.setColour (slider.isMouseButtonDown() ? p.soft : p.ink);
+        Theme::fillSquircle (g, juce::Rectangle<float> (handleWidth, handleHeight).withCentre ({ track.getCentreX(), sliderPos }), 4.0f);
+    }
+
+    int getSliderThumbRadius (juce::Slider& slider) override
+    {
+        return slider.getSliderStyle() == juce::Slider::LinearVertical ? 7 : juce::LookAndFeel_V4::getSliderThumbRadius (slider);
     }
 
     juce::Font getPopupMenuFont() override { return Theme::regular (15.0f); }
