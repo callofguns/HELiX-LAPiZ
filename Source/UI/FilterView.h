@@ -29,7 +29,7 @@ public:
         const auto& p = Theme::get();
         const auto bounds = getLocalBounds().toFloat();
         g.setColour (p.well);
-        g.fillRoundedRectangle (bounds, 6.0f);
+        Theme::fillSquircle (g, bounds, 6.0f);
 
         auto labelArea = bounds.reduced (6.0f, 0.0f).removeFromBottom (20.0f);
         auto area = bounds.reduced (12.0f, 12.0f);

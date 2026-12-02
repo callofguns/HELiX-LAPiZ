@@ -96,9 +96,10 @@ the website changes for that release:
 - any text, screenshots or sections about what the release adds or changes.
 - the tab screenshots in `docs/images/`, redrawn from the release's code so they show what people
   will get. Build `LapizTests` and run, for each tab:
-  `LapizTests --window docs/images/<tab>.png <tab> 2x` (tabs: simple, waves, advanced, effects;
-  add `daylight` for the light look). They're 2x pictures of the 900x644 window, so the `<img>`
-  in `docs/index.html` keeps `width="900" height="644"`.
+  `LapizTests --window docs/images/<tab>.png <tab> 2x` (tabs: simple, waves, advanced, effects, and
+  `play` for the Play view; add `daylight` for the light look, `preset=<name>` to load a sound). They're
+  2x pictures of the 1000x684 window (since 1.8), so the `<img>` in `docs/index.html` uses
+  `width="1000" height="684"`.
 
 The owner merges it and then creates the GitHub release. Website-only changes that aren't about an
 unreleased version (a typo, a layout fix, accessibility) can go out any time.

@@ -25,10 +25,10 @@ public:
         if ((highlighted || down) && isEnabled())
         {
             g.setColour (p.well);
-            g.fillRoundedRectangle (r, 6.0f);
+            Theme::fillSquircle (g, r, 6.0f);
         }
         g.setColour (p.edge);
-        g.drawRoundedRectangle (r, 6.0f, 1.0f);
+        Theme::strokeSquircle (g, r, 6.0f, 1.0f);
 
         const auto c = r.getCentre();
         const float size = juce::jmin (r.getWidth(), r.getHeight()) * 0.3f; // half the icon's height
@@ -67,7 +67,7 @@ public:
             {
                 // A die showing five.
                 const auto face = juce::Rectangle<float> (size * 1.9f, size * 1.9f).withCentre (c);
-                g.drawRoundedRectangle (face, 3.0f, 1.5f);
+                Theme::strokeSquircle (g, face, 3.0f, 1.5f);
                 const float pip = size * 0.3f, offset = face.getWidth() * 0.26f;
                 for (auto [dx, dy] : { std::pair { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } })
                     g.fillEllipse (juce::Rectangle<float> (pip, pip).withCentre (c.translated ((float) dx * offset, (float) dy * offset)));

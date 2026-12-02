@@ -31,7 +31,7 @@ public:
         const auto& p = Theme::get();
         const auto bounds = getLocalBounds().toFloat();
         g.setColour (p.well);
-        g.fillRoundedRectangle (bounds, 6.0f);
+        Theme::fillSquircle (g, bounds, 6.0f);
 
         // The curve starts below the "key down" / "key up" labels, so the peak never runs into them.
         auto area = bounds.reduced (12.0f, 12.0f).withTrimmedTop (12.0f);

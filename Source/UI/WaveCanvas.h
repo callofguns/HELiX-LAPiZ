@@ -40,7 +40,7 @@ public:
     {
         const auto& p = Theme::get();
         g.setColour (p.well);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+        Theme::fillSquircle (g, getLocalBounds().toFloat(), 6.0f);
 
         const auto area = drawArea();
 
@@ -91,9 +91,9 @@ public:
         {
             auto box = getLocalBounds().toFloat().withSizeKeepingCentre (juce::jmin (440.0f, getWidth() - 40.0f), 62.0f);
             g.setColour (p.panel.withAlpha (0.94f));
-            g.fillRoundedRectangle (box, 8.0f);
+            Theme::fillSquircle (g, box, 8.0f);
             g.setColour (p.edge);
-            g.drawRoundedRectangle (box, 8.0f, 1.0f);
+            Theme::strokeSquircle (g, box, 8.0f, 1.0f);
             g.setColour (p.ink);
             g.setFont (Theme::regular (14.0f));
             g.drawFittedText (readOnlyMessage, box.reduced (14.0f, 6.0f).toNearestInt(), juce::Justification::centred, 3);

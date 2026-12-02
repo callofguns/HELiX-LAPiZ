@@ -455,9 +455,11 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
 
     // The editor opens on the tab and look saved in the settings, so set those for the picture and put them back after.
     const auto previousPage = Settings::loadPage();
+    const auto previousView = Settings::loadView();
     const auto previousLook = Settings::loadLook();
     const auto previousScale = Settings::loadWindowScale();
     Settings::savePage (page);
+    Settings::saveView (options.contains ("play") ? "play" : "edit"); // "play" pictures the Play view
     Settings::saveLook (daylight ? Theme::Look::daylight : Theme::Look::dark);
     Settings::saveWindowScale (1.0f);
 
@@ -479,6 +481,7 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
         result = juce::PNGImageFormat().writeImageToStream (image, out) ? 0 : 1;
     }
 
+    Settings::saveView (previousView);
     Settings::savePage (previousPage);
     Settings::saveLook (previousLook);
     Settings::saveWindowScale (previousScale);
@@ -1114,13 +1117,13 @@ int main (int argc, char** argv)
             Settings::saveWindowScale (1.0f);
             LapizAudioProcessor processor;
             LapizAudioProcessorEditor editor (processor);
-            check (editor.getWidth() == 900 && editor.getHeight() == 644, "the window opens at 900 x 644 at 100 %");
+            check (editor.getWidth() == 1000 && editor.getHeight() == 684, "the window opens at 1000 x 684 at 100 %");
             editor.setScale (1.5f);
-            check (editor.getWidth() == 1350 && editor.getHeight() == 966, "at 150 % the window is 1350 x 966");
+            check (editor.getWidth() == 1500 && editor.getHeight() == 1026, "at 150 % the window is 1500 x 1026");
             editor.setScale (5.0f);
-            check (editor.getWidth() == 1800 && editor.getHeight() == 1288, "the window is never bigger than 200 %");
+            check (editor.getWidth() == 2000 && editor.getHeight() == 1368, "the window is never bigger than 200 %");
             editor.setScale (0.1f);
-            check (editor.getWidth() == 675 && editor.getHeight() == 483, "the window is never smaller than 75 %");
+            check (editor.getWidth() == 750 && editor.getHeight() == 513, "the window is never smaller than 75 %");
         }
 
         Settings::saveFavorites (savedFavorites);
@@ -1845,6 +1848,145 @@ int main (int argc, char** argv)
 
         const auto loud = renderSamples ({ { "sub", 1.0f }, { "unisonVoices", 8.0f }, { "analog", 1.0f } }, 36, 1.0f, 0.3f);
         check (allFinite (loud) && peakOf (loud) < 1.0f, "a low note with full Sub and eight copies stays below full scale");
+    }
+
+    // ---- The Play view: library, Play page, High Pass and Slope ----
+    {
+        // The library.
+        {
+            const auto previousFavorites = Settings::loadFavorites();
+            const auto previousRecent = juce::PropertiesFile (Settings::fileOptions()).getValue ("recent");
+            LapizAudioProcessor processor;
+            PresetLibrary library (processor);
+            library.setBounds (0, 0, 226, 526);
+
+            library.setCategory (9); // Bass
+            bool allBass = ! library.getItems().empty();
+            for (auto& item : library.getItems())
+                allBass = allBass && item.category == "Bass";
+            check (allBass && library.getItems().size() == 12, "the Bass category lists the 12 basses");
+
+            bool everyCategory = true;
+            for (int c = 3; c <= 10; ++c)
+            {
+                library.setCategory (c);
+                everyCategory = everyCategory && ! library.getItems().empty();
+            }
+            check (everyCategory, "every sound category in the grid has sounds in it");
+
+            library.setCategory (PresetLibrary::all);
+            library.setSearchText ("reese");
+            check (library.getItems().size() == 8, "searching \"reese\" finds the eight reese basses");
+            library.setSearchText ("no such sound");
+            check (library.getItems().empty(), "a search with no matches shows nothing");
+            library.setSearchText ("");
+
+            library.setCategory (9);
+            library.loadItem (4);
+            check (processor.getPresetName() == library.getItems()[4].name, "clicking a sound in the list loads it");
+
+            library.toggleFavoriteItem (4);
+            const bool starred = Settings::loadFavorites().contains (library.getItems()[4].key());
+            library.toggleFavoriteItem (4);
+            check (starred && ! Settings::loadFavorites().contains (library.getItems()[4].key()), "the star in the list adds and removes a favorite");
+
+            Settings::addRecent ("factory:Thick Reese");
+            Settings::addRecent ("factory:Warm Pad");
+            Settings::addRecent ("factory:Thick Reese");
+            library.setCategory (PresetLibrary::recent);
+            check (library.getItems().size() >= 2 && library.getItems()[0].name == "Thick Reese" && library.getItems()[1].name == "Warm Pad",
+                   "Recent lists the sounds you loaded last, newest first, without repeats");
+
+            Settings::saveFavorites (previousFavorites);
+            juce::PropertiesFile file (Settings::fileOptions());
+            file.setValue ("recent", previousRecent);
+            file.saveIfNeeded();
+        }
+
+        // Play or Edit is remembered.
+        {
+            const auto previous = Settings::loadView();
+            Settings::saveView ("edit");
+            const bool edit = Settings::loadView() == "edit";
+            Settings::saveView ("banana");
+            check (edit && Settings::loadView() == "play", "LAPiZ remembers Play or Edit, and opens on Play otherwise");
+            Settings::saveView (previous);
+        }
+
+        // The Play page's controls are the same controls as in Edit.
+        {
+            LapizAudioProcessor processor;
+            PlayPage page (processor, [] (juce::Component&, const juce::String&) {});
+            page.setBounds (0, 0, 740, 526);
+            std::function<juce::Slider* (juce::Component&, const juce::String&)> find = [&find] (juce::Component& c, const juce::String& title) -> juce::Slider*
+            {
+                for (auto* child : c.getChildren())
+                {
+                    if (auto* slider = dynamic_cast<juce::Slider*> (child); slider != nullptr && slider->getTitle() == title)
+                        return slider;
+                    if (auto* found = find (*child, title))
+                        return found;
+                }
+                return nullptr;
+            };
+            auto value = [&processor] (const char* id) { return processor.getState().getRawParameterValue (id)->load(); };
+
+            bool allThere = true;
+            for (auto* title : { "Attack", "Release", "Wave Position", "LFO Amount", "High Pass", "Cutoff", "Reverb Mix", "Reverb Size",
+                                 "Reverb Tone", "Tape Warmth", "Tape Wobble", "Tape Hiss" })
+                allThere = allThere && find (page, title) != nullptr;
+            check (allThere, "the Play page has Attack, Release and every quick control");
+
+            if (allThere)
+            {
+                find (page, "Attack")->setValue (1.5, juce::sendNotificationSync);
+                find (page, "High Pass")->setValue (500.0, juce::sendNotificationSync);
+                find (page, "Tape Warmth")->setValue (0.9, juce::sendNotificationSync);
+                check (std::abs (value ("attack") - 1.5f) < 0.01f && std::abs (value ("lowCut") - 500.0f) < 1.0f && std::abs (value ("tapeWarmth") - 0.9f) < 0.001f,
+                       "moving a Play page control moves the same setting as in Edit");
+                find (page, "Reverb Tone")->setValue (0.8, juce::sendNotificationSync);
+                check (std::abs (value ("reverbDamping") - 0.2f) < 0.001f, "Reverb Tone is Darkness turned around (up is brighter)");
+            }
+        }
+
+        // High Pass (low cut): off at its lowest; up, it takes the lows out and leaves the highs.
+        const auto plainLow = renderSamples ({ { "position", 0.0f } }, 36, 0.6f, 0.1f);
+        const auto offLow = renderSamples ({ { "position", 0.0f }, { "lowCut", 20.0f } }, 36, 0.6f, 0.1f);
+        float lowDifference = 0.0f;
+        for (size_t i = 0; i < plainLow.size(); ++i)
+            lowDifference = std::max (lowDifference, std::abs (plainLow[i] - offLow[i]));
+        check (lowDifference == 0.0f, "High Pass at its lowest leaves the sound untouched");
+        const double lowRms = measure (renderSamples ({ { "position", 0.0f }, { "lowCut", 600.0f } }, 36, 0.6f, 0.1f), 0.6f).rms;
+        const double highRms = measure (renderSamples ({ { "position", 0.0f }, { "lowCut", 600.0f } }, noteHigh, 0.6f, 0.1f), 0.6f).rms;
+        const double highPlain = measure (renderSamples ({ { "position", 0.0f } }, noteHigh, 0.6f, 0.1f), 0.6f).rms;
+        std::cout << "High Pass at 600 Hz: a low C keeps " << lowRms / measure (plainLow, 0.6f).rms << " x its level, a high note " << highRms / highPlain << " x" << std::endl;
+        check (lowRms < 0.2 * measure (plainLow, 0.6f).rms && highRms > 0.9 * highPlain, "High Pass takes the lows out and leaves the highs");
+
+        // Slope: steep cuts more above the cutoff than gentle; gentle is the filter as it always was.
+        // The 12th harmonic of a 220 Hz saw (2640 Hz), well above an 800 Hz cutoff: 12 dB per octave cuts it about 20 dB,
+        // 24 dB per octave about twice as much. Measured against the note itself, over a whole number of cycles.
+        auto harmonicRatio = [] (const std::vector<float>& s)
+        {
+            auto amplitude = [&s] (double hz)
+            {
+                double re = 0.0, im = 0.0;
+                for (size_t i = (size_t) (0.2 * testSampleRate); i < (size_t) (0.45 * testSampleRate); ++i)
+                {
+                    const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                    re += s[i] * std::cos (phase);
+                    im -= s[i] * std::sin (phase);
+                }
+                return std::sqrt (re * re + im * im);
+            };
+            return amplitude (2640.0) / amplitude (220.0);
+        };
+        const auto gentle = renderSamples ({ { "position", 2.0f / 3.0f }, { "cutoff", 800.0f } }, noteA3, 0.5f, 0.1f);
+        const auto steep = renderSamples ({ { "position", 2.0f / 3.0f }, { "cutoff", 800.0f }, { "filterSlope", 1.0f } }, noteA3, 0.5f, 0.1f);
+        const double gentleDb = 20.0 * std::log10 (harmonicRatio (gentle)), steepDb = 20.0 * std::log10 (harmonicRatio (steep));
+        std::cout << "Slope at 800 Hz: the 12th harmonic sits " << gentleDb << " dB (gentle) and " << steepDb << " dB (steep) below the note" << std::endl;
+        check (allFinite (steep) && steepDb < gentleDb - 12.0, "a steep Slope cuts the highs much harder than a gentle one");
+        const auto steepEdgy = render ({ { "cutoff", 1000.0f }, { "filterSlope", 1.0f }, { "resonance", 1.0f } });
+        check (steepEdgy.allFinite && steepEdgy.peak < 2.0f, "a steep Slope with full Emphasis stays stable");
     }
 
     // ---- Updates ----

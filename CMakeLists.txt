@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.7.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,6 +43,9 @@ target_sources(Lapiz PRIVATE
     Source/UI/AdvancedPage.h
     Source/UI/EffectsPage.cpp
     Source/UI/EffectsPage.h
+    Source/UI/PlayPage.cpp
+    Source/UI/PlayPage.h
+    Source/UI/PresetLibrary.h
     Source/UI/Panel.h
     Source/UI/LfoView.h
     Source/UI/WavesPage.cpp

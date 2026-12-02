@@ -104,6 +104,7 @@ private:
     void advanceLfoClock (int numSamples);
     void publishLiveState();
     void readWheels (const juce::MidiBuffer& midi);
+    void applyLowCut (juce::AudioBuffer<float>& buffer);
 
     void installTable (std::shared_ptr<const Wavetable> newTable, TableChoice newChoice);
     void applySound (const juce::String& name, int factoryTable, const std::vector<std::pair<juce::String, float>>& settings);
@@ -141,7 +142,8 @@ private:
     LiveState live;
 
     Effects::Chain effects;
-    Analog::Saturator analogSaturator; // the Analog knob's warmth on the whole synth, before the effects
+    Analog::Saturator analogSaturator;
+    juce::dsp::StateVariableTPTFilter<float> lowCutFilter; // the High Pass control // the Analog knob's warmth on the whole synth, before the effects
     Effects::Params effectParams;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LapizAudioProcessor)
