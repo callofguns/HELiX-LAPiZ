@@ -145,6 +145,7 @@ public:
         countArea = area.removeFromBottom (18).withTrimmedLeft (8);
         area.removeFromBottom (4);
         list.setBounds (area);
+        showCurrent(); // now the list knows its size, it can bring the current sound into view
     }
 
 private:
