@@ -40,6 +40,7 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.wheels = &wheels;
     voiceParams.glide = parameters.getRawParameterValue ("glide");
     voiceParams.mono = parameters.getRawParameterValue ("mono");
+    voiceParams.sub = parameters.getRawParameterValue ("sub");
     voiceParams.lastNote = &lastNotePlayed;
     wheels.bendRange.store (Settings::loadBendRange());
     wheels.modTarget.store ((float) Settings::loadModTarget());
@@ -130,6 +131,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     glideRange.setSkewForCentre (0.25f);
     layout.add (std::make_unique<Param> (juce::ParameterID { "glide", 1 }, "Glide", glideRange, 0.0f));
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "mono", 1 }, "Mono", false));
+
+    // Sub: a sine an octave below each note, for weight under basses. Off (0) by default.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "sub", 1 }, "Sub Level", Range (0.0f, 1.0f), 0.0f));
 
     // Unison. One copy by default, so the sound only thickens once you add copies.
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "unisonVoices", 1 }, "Unison Voices",
