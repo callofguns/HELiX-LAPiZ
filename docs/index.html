@@ -229,7 +229,7 @@ footer .wrap { display: grid; gap: 8px; }
       <div>
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
         <p class="tagline">A free wavetable synth for FL Studio that tells you what every knob does</p>
-        <p class="facts">VST3 for Windows. Open source under the AGPLv3. Version 1.7, and it keeps itself up to date.</p>
+        <p class="facts">VST3 for Windows. Open source under the AGPLv3. Version 1.8, and it keeps itself up to date.</p>
         <div class="actions">
           <a class="button" href="download.html" data-goatcounter-click="download-hero" data-goatcounter-title="Download button (top)">Download LAPiZ</a>
           <a class="quiet-link" href="#install">How to install</a>
@@ -271,6 +271,7 @@ footer .wrap { display: grid; gap: 8px; }
             <div><span class="knob" style="--v: 0.7" aria-hidden="true"></span><dt>Brightness</dt><dd>Filter Cutoff</dd></div>
             <div><span class="knob" style="--v: 0.25" aria-hidden="true"></span><dt>Emphasis</dt><dd>Resonance</dd></div>
             <div><span class="knob" style="--v: 0.45" aria-hidden="true"></span><dt>Analog</dt><dd>Drift &amp; warmth</dd></div>
+            <div><span class="knob" style="--v: 0.15" aria-hidden="true"></span><dt>High Pass</dt><dd>Low cut</dd></div>
           </dl>
         </div>
         <div class="module" style="--c: var(--shape)">
@@ -305,19 +306,20 @@ footer .wrap { display: grid; gap: 8px; }
   <section>
     <div class="wrap">
       <div class="section-head">
-        <h2>Four tabs, from simple to deep</h2>
-        <p class="lede">Start on Simple. Everything else is there when you want it. A piano runs along the bottom of every tab, so you can play LAPiZ with the mouse even without a MIDI keyboard, and see the notes FL Studio is playing. Two wheels beside it bend the pitch and add vibrato, or open the filter, or move the wave, just like the wheels on a MIDI keyboard. Make the window any size you like, from 75 % to 200 %.</p>
+        <h2>Pick a sound, or dig in</h2>
+        <p class="lede">LAPiZ opens on Play: a library of sounds on the left, the sound you're playing in the middle, and a row of quick controls. Click Edit for the full synth on four tabs, from Simple to Effects. A piano runs along the bottom of both, so you can play LAPiZ with the mouse even without a MIDI keyboard, and see the notes FL Studio is playing. Two wheels beside it bend the pitch and add vibrato, or open the filter, or move the wave, just like the wheels on a MIDI keyboard. Make the window any size you like, from 75 % to 200 %.</p>
       </div>
-      <div class="tabbar" role="tablist" aria-label="LAPiZ tabs">
-        <button role="tab" id="tab-simple" aria-controls="panel" aria-selected="true" data-tab="simple">Simple</button>
+      <div class="tabbar" role="tablist" aria-label="LAPiZ views">
+        <button role="tab" id="tab-play" aria-controls="panel" aria-selected="true" data-tab="play">Play</button>
+        <button role="tab" id="tab-simple" aria-controls="panel" aria-selected="false" data-tab="simple">Simple</button>
         <button role="tab" id="tab-waves" aria-controls="panel" aria-selected="false" data-tab="waves">Waves</button>
         <button role="tab" id="tab-advanced" aria-controls="panel" aria-selected="false" data-tab="advanced">Advanced</button>
         <button role="tab" id="tab-effects" aria-controls="panel" aria-selected="false" data-tab="effects">Effects</button>
       </div>
-      <div class="tab-panel" id="panel" role="tabpanel" aria-labelledby="tab-simple">
-        <img id="tab-image" src="images/simple.png" alt="The Simple tab of LAPiZ" width="900" height="644" loading="lazy">
+      <div class="tab-panel" id="panel" role="tabpanel" aria-labelledby="tab-play">
+        <img id="tab-image" src="images/play.png" alt="The Play view of LAPiZ" width="1000" height="684" loading="lazy">
         <div>
-          <h3 id="tab-title">Simple</h3>
+          <h3 id="tab-title">Play</h3>
           <p id="tab-text" class="lede"></p>
           <ul id="tab-points"></ul>
         </div>
@@ -380,7 +382,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="lede">LAPiZ runs on 64-bit Windows in FL Studio or any other music software that loads VST3 plugins.</p>
       </div>
       <ol class="steps">
-        <li><p>Download <b>LAPiZ-1.7.0-setup.exe</b> from the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>.</p></li>
+        <li><p>Download <b>LAPiZ-1.8.0-setup.exe</b> from the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>.</p></li>
         <li><p>Run it. Windows may warn that the app is from an unknown publisher, because LAPiZ isn't code-signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</p></li>
         <li><p>In FL Studio, open <b>Options &gt; Manage plugins</b> and click <b>Find installed plugins</b>.</p></li>
         <li><p>Find LAPiZ in the list (made by HELiX) and click its star. It now shows up in the plugin browser and the Channel Rack's + menu.</p></li>
@@ -517,6 +519,12 @@ footer .wrap { display: grid; gap: 8px; }
 
   // ---- Tab gallery ----
   const tabs = {
+    play: {
+      img: "images/play.png",
+      text: "Where LAPiZ opens: find a sound in the library, then shape it with a few controls. Everything else is one click away under Edit.",
+      points: ["Search, a grid of categories, Favorites, Recent and your own presets", "Attack and Release beside the live wavetable",
+               "Quick controls: Wave Shape, Half Time, Movement, Filter, Reverb and Tape", "Filter with a High Pass, a Low Pass and a steeper Slope"]
+    },
     simple: {
       img: "images/simple.png",
       text: "Three panels, left to right, in the order the sound flows: pick a raw tone, make it darker, brighter or warmer, and set how each note starts and ends.",
@@ -584,7 +592,7 @@ footer .wrap { display: grid; gap: 8px; }
       b.tabIndex = on ? 0 : -1;
     });
     panel.setAttribute("aria-labelledby", "tab-" + name);
-    swapImage (t.img, "The " + name.charAt(0).toUpperCase() + name.slice(1) + " tab of LAPiZ");
+    swapImage (t.img, "The " + name.charAt(0).toUpperCase() + name.slice(1) + (name === "play" ? " view" : " tab") + " of LAPiZ");
     title.textContent = name.charAt(0).toUpperCase() + name.slice(1);
     text.textContent = t.text;
     points.replaceChildren(...t.points.map(p => { const li = document.createElement("li"); li.textContent = p; return li; }));
@@ -599,7 +607,7 @@ footer .wrap { display: grid; gap: 8px; }
       show(next.dataset.tab);
     });
   });
-  show("simple");
+  show("play");
 
   // ---- Surprise me demo ----
   // The phone version is a closer crop, not the wide one shrunk. It plays only while on
