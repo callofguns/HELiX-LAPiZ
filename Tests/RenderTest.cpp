@@ -1772,6 +1772,81 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- Sub ----
+    {
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
+        {
+            const size_t start = (size_t) (fromSeconds * testSampleRate), end = (size_t) (toSeconds * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        // Both channels of a held A3 sine.
+        auto stereo = [] (std::initializer_list<Setting> settings)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "position", 0.0f);
+            for (auto& s : settings)
+                setParam (processor, s.first, s.second);
+            std::pair<std::vector<float>, std::vector<float>> out;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            for (int b = 0; b < (int) testSampleRate / blockSize; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, noteA3, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    out.first.push_back (buffer.getSample (0, i));
+                    out.second.push_back (buffer.getSample (1, i));
+                }
+            }
+            return out;
+        };
+
+        {
+            LapizAudioProcessor processor;
+            check (processor.getState().getRawParameterValue ("sub")->load() == 0.0f, "Sub is off by default");
+        }
+
+        const auto noSub = stereo ({}), withSub = stereo ({ { "sub", 1.0f } });
+        const double below = amplitudeAt (withSub.first, 110.0, 0.2, 0.8), note = amplitudeAt (withSub.first, 220.0, 0.2, 0.8);
+        std::cout << "Sub at 100 % on a 220 Hz note: 110 Hz is " << below / note << " x the note" << std::endl;
+        check (amplitudeAt (noSub.first, 110.0, 0.2, 0.8) < 0.001 && below > 0.5 * note && below < 1.0 * note,
+               "Sub adds a tone one octave below the note");
+
+        // The sub is the same in both speakers: under a wide unison stack, the sub's tone (110 Hz) is in the
+        // middle (left + right) and missing from the difference between the speakers (left - right).
+        const auto spreadSub = stereo ({ { "unisonVoices", 4.0f }, { "unisonWidth", 1.0f }, { "sub", 1.0f } });
+        std::vector<float> sum, difference;
+        for (size_t i = 0; i < spreadSub.first.size(); ++i)
+        {
+            sum.push_back (spreadSub.first[i] + spreadSub.second[i]);
+            difference.push_back (spreadSub.first[i] - spreadSub.second[i]);
+        }
+        const double subMiddle = amplitudeAt (sum, 110.0, 0.2, 0.8), subSides = amplitudeAt (difference, 110.0, 0.2, 0.8);
+        std::cout << "Sub under a wide stack: middle " << subMiddle << ", sides " << subSides << std::endl;
+        check (subMiddle > 0.1 && subSides < 0.01 * subMiddle, "Sub sits in the middle, even under a wide unison stack");
+
+        // The sub follows the pitch wheel: bent up an octave, it lands where the note used to be.
+        const auto bent = renderWheels ({ { "sub", 1.0f } }, noteA3, 1.0f, 12, Wheels::vibrato,
+                                        [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::pitchWheel (1, 16383), 0); });
+        check (amplitudeAt (bent, 220.0, 0.2, 0.8) > 0.5 * amplitudeAt (bent, 440.0, 0.2, 0.8) && amplitudeAt (bent, 110.0, 0.2, 0.8) < 0.01,
+               "Sub follows the pitch wheel (bent up an octave, it moves up an octave too)");
+
+        const auto loud = renderSamples ({ { "sub", 1.0f }, { "unisonVoices", 8.0f }, { "analog", 1.0f } }, 36, 1.0f, 0.3f);
+        check (allFinite (loud) && peakOf (loud) < 1.0f, "a low note with full Sub and eight copies stays below full scale");
+    }
+
     // ---- Updates ----
     {
         using namespace UpdateLogic;

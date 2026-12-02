@@ -58,6 +58,9 @@ struct VoiceParams
     // note played by any voice (where a new note slides in from). lastNote is only touched on the audio thread.
     std::atomic<float>* glide = nullptr;
     std::atomic<float>* mono = nullptr;
+
+    // Sub: a sine wave one octave below the note, in the middle (0 = off).
+    std::atomic<float>* sub = nullptr;
     float* lastNote = nullptr;
 
     // The wavetable to play during the current block (set by the processor before each block).
@@ -74,6 +77,7 @@ class LapizVoice : public juce::SynthesiserVoice
 public:
     static constexpr int maxUnison = 8;
     static constexpr float maxDetuneCents = 50.0f; // how far the outermost copies go at full Detune
+    static constexpr float maxSubLevel = 0.8f;     // the sub at full: a little quieter than the main wave
 
     explicit LapizVoice (const VoiceParams& p) : params (p) {}
 
@@ -105,6 +109,7 @@ public:
         startSlide();
         targetNote = midiNoteNumber;
         *params.lastNote = (float) midiNoteNumber;
+        subPhase = 0.0f; // the sub starts at zero, so it never clicks in
 
         // A restarted LFO begins at the start of its cycle, with its own random steps.
         noteLfoCycles = 0.0;
@@ -198,6 +203,7 @@ public:
         const double sampleRate = getSampleRate();
         const float analog = params.analog->load();
         filter.setWarmth (analog);
+        const float subLevel = params.sub->load() * maxSubLevel;
 
         // Pitch wheel and mod wheel. They move smoothly from where they were at the end of the last block
         // to where they are now, so a step in the wheel never clicks.
@@ -334,6 +340,18 @@ public:
                     phase -= 1.0f;
             }
 
+            // Sub: a pure sine an octave below, the same in both speakers. It follows the note's pitch exactly
+            // (bends, slides, vibrato), so it always sits right under it.
+            if (subLevel > 0.0f)
+            {
+                const float subWave = std::sin (juce::MathConstants<float>::twoPi * subPhase) * subLevel;
+                left += subWave;
+                right += subWave;
+            }
+            subPhase += increment * 0.5f;
+            if (subPhase >= 1.0f)
+                subPhase -= 1.0f;
+
             const float envelope = adsr.getNextSample() * filterGain * gain;
             left = filter.processSample (0, left) * envelope;
             right = copies > 1 ? filter.processSample (1, right) * envelope : left; // one copy is centred: both sides match
@@ -424,6 +442,7 @@ private:
     // it gets each sample.
     int targetNote = 0;
     float glideOffset = 0.0f, glideStep = 0.0f;
+    float subPhase = 0.0f; // the sub's place in its cycle
 
     // A slide from where the note is now to its key, taking Glide's time (or no time, at Glide 0).
     void startSlide()

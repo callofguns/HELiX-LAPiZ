@@ -229,7 +229,7 @@ footer .wrap { display: grid; gap: 8px; }
       <div>
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
         <p class="tagline">A free wavetable synth for FL Studio that tells you what every knob does</p>
-        <p class="facts">VST3 for Windows. Open source under the AGPLv3. Version 1.6, and it keeps itself up to date.</p>
+        <p class="facts">VST3 for Windows. Open source under the AGPLv3. Version 1.7, and it keeps itself up to date.</p>
         <div class="actions">
           <a class="button" href="download.html" data-goatcounter-click="download-hero" data-goatcounter-title="Download button (top)">Download LAPiZ</a>
           <a class="quiet-link" href="#install">How to install</a>
@@ -261,6 +261,8 @@ footer .wrap { display: grid; gap: 8px; }
           <dl>
             <div><span class="knob" style="--v: 0.35" aria-hidden="true"></span><dt>Wave Shape</dt><dd>Wavetable Position</dd></div>
             <div><span class="knob" style="--v: 0.6" aria-hidden="true"></span><dt>Copies</dt><dd>Unison Voices</dd></div>
+            <div><span class="knob" style="--v: 0.4" aria-hidden="true"></span><dt>Sub</dt><dd>Sub Oscillator</dd></div>
+            <div><span class="knob" style="--v: 0.3" aria-hidden="true"></span><dt>Glide</dt><dd>Portamento</dd></div>
           </dl>
         </div>
         <div class="module" style="--c: var(--tone)">
@@ -326,7 +328,7 @@ footer .wrap { display: grid; gap: 8px; }
   <section>
     <div class="wrap">
       <div class="section-head">
-        <h2>112 sounds to start from</h2>
+        <h2>120 sounds to start from</h2>
         <p class="lede">LAPiZ sounds soft and a little magical, and sits in the middle of the mix: mostly pads and arps, plus plucks, keys, bells, gentle leads, textures and round basses. Pick one from the preset bar at the top of the window, change anything you like, then click Save to keep your version. Your presets are saved in Documents\LAPiZ\Presets and show up in every project. Click the star to keep your favorites at the top of the list, or roll the die for <b>Surprise me</b>: a brand-new sound made at random, always a musical one.</p>
       </div>
       <figure class="demo-video">
@@ -344,7 +346,7 @@ footer .wrap { display: grid; gap: 8px; }
         <div class="patch-row"><h3>Bell<span class="count">8</span></h3><ul><li>Fairy Bells</li> <li>Glass Bells</li> <li>Temple Bell</li> <li>Crystal Bowl</li> <li>Moon Bell</li> <li>Starbells</li> <li>Tiny Bells</li> <li>Wind Chimes</li></ul></div>
         <div class="patch-row"><h3>Lead<span class="count">8</span></h3><ul><li>Flute Spirit</li> <li>Ocarina</li> <li>Whistle</li> <li>Glide Lead</li> <li>Singing Saw</li> <li>Lullaby Lead</li> <li>Mellow Sync</li> <li>Soft Square</li></ul></div>
         <div class="patch-row"><h3>Texture<span class="count">6</span></h3><ul><li>Whispering Wind</li> <li>Magic Swirl</li> <li>Underwater</li> <li>Spell Cast</li> <li>Wishing Well</li> <li>Haunted Music Box</li></ul></div>
-        <div class="patch-row"><h3>Bass<span class="count">4</span></h3><ul><li>Round Bass</li> <li>Velvet Bass</li> <li>Pluck Bass</li> <li>Soft Reese</li></ul></div>
+        <div class="patch-row"><h3>Bass<span class="count">12</span></h3><ul><li>Round Bass</li> <li>Velvet Bass</li> <li>Pluck Bass</li> <li>Soft Reese</li> <li>Thick Reese</li> <li>Dark Reese</li> <li>Ladder Bass</li> <li>Space Reese</li> <li>Growl Reese</li> <li>Tape Reese</li> <li>Deep Reese</li> <li>Burnt Reese</li></ul></div>
         <div class="patch-row"><h3>Start fresh<span class="count">1</span></h3><ul><li>Init</li></ul></div>
       </div>
     </div>
@@ -378,7 +380,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="lede">LAPiZ runs on 64-bit Windows in FL Studio or any other music software that loads VST3 plugins.</p>
       </div>
       <ol class="steps">
-        <li><p>Download <b>LAPiZ-1.6.0-setup.exe</b> from the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>.</p></li>
+        <li><p>Download <b>LAPiZ-1.7.0-setup.exe</b> from the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>.</p></li>
         <li><p>Run it. Windows may warn that the app is from an unknown publisher, because LAPiZ isn't code-signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</p></li>
         <li><p>In FL Studio, open <b>Options &gt; Manage plugins</b> and click <b>Find installed plugins</b>.</p></li>
         <li><p>Find LAPiZ in the list (made by HELiX) and click its star. It now shows up in the plugin browser and the Channel Rack's + menu.</p></li>
@@ -527,8 +529,9 @@ footer .wrap { display: grid; gap: 8px; }
     },
     advanced: {
       img: "images/advanced.png",
-      text: "Make the sound move and grow: sweep the filter on every note, add a repeating wobble, and stack detuned copies for a thick, wide sound.",
-      points: ["Filter envelope with its own Rise, Drop, Hold Level and Return", "LFO with six shapes, four targets and tempo sync", "Unison with up to 8 copies, Detune and stereo Width"]
+      text: "Make the sound move and grow: sweep the filter on every note, add a repeating wobble, stack detuned copies for a thick, wide sound, and add weight and slides.",
+      points: ["Filter envelope with its own Rise, Drop, Hold Level and Return", "LFO with six shapes, four targets and tempo sync", "Unison with up to 8 copies, Detune and stereo Width",
+               "Sub: a deep tone an octave below every note", "Glide and Mono: notes slide into each other, like a classic bass synth"]
     },
     effects: {
       img: "images/effects.png",

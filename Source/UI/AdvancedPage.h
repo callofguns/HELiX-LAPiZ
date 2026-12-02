@@ -33,8 +33,8 @@ private:
     // Unison
     LabeledKnob unisonVoices, unisonDetune, unisonWidth;
 
-    // Glide
-    LabeledKnob glide;
+    // Sub and glide
+    LabeledKnob sub, glide;
     juce::TextButton monoButton { "Mono" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> monoAttachment;
 
