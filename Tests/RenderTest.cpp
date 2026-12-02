@@ -1592,6 +1592,186 @@ int main (int argc, char** argv)
         check (allFinite (everything) && peakOf (everything) < 2.0f, "Half Time with every effect on stays finite and under control");
     }
 
+    // ---- Bass presets: the low end stays in the middle ----
+    {
+        // Plays a low C (C2 in FL Studio's naming) for 3 seconds and compares the left/right difference to the sum, below
+        // about 150 Hz. Long enough that slowly beating copies are measured across their beat, not at one moment.
+        auto lowSideRatio = [] (int presetIndex)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            processor.loadFactoryPreset (presetIndex);
+
+            const float coeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 150.0f / (float) testSampleRate);
+            float lowL = 0.0f, lowR = 0.0f;
+            double mid = 0.0, side = 0.0;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            for (int b = 0; b < (int) (3.0 * testSampleRate) / blockSize; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 36, 0.8f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    lowL += coeff * (buffer.getSample (0, i) - lowL);
+                    lowR += coeff * (buffer.getSample (1, i) - lowR);
+                    mid += (double) (lowL + lowR) * (lowL + lowR);
+                    side += (double) (lowL - lowR) * (lowL - lowR);
+                }
+            }
+            return mid > 0.0 ? std::sqrt (side / mid) : 1.0;
+        };
+
+        double worst = 0.0;
+        juce::String worstName;
+        const auto& presets = FactoryPresets::list();
+        for (int i = 0; i < (int) presets.size(); ++i)
+            if (juce::String (presets[(size_t) i].category) == "Bass")
+            {
+                const double ratio = lowSideRatio (i);
+                if (ratio > worst) { worst = ratio; worstName = presets[(size_t) i].name; }
+            }
+        std::cout << "bass presets: widest low end is " << worstName << " (side/mid " << worst << ")" << std::endl;
+        check (worst < 0.25, "every bass preset keeps its low end in the middle, so it stays solid in mono");
+    }
+
+    // ---- Glide and Mono ----
+    {
+        struct Event { double seconds; bool on; int note; };
+        // A sine wave played with timed key presses; returns the left channel.
+        auto playEvents = [] (std::initializer_list<Setting> settings, std::vector<Event> events, float seconds)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "position", 0.0f);
+            for (auto& s : settings)
+                setParam (processor, s.first, s.second);
+
+            std::vector<float> left;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            const int blocks = (int) (seconds * (float) testSampleRate) / blockSize;
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                for (auto& e : events)
+                {
+                    const int at = (int) (e.seconds * testSampleRate) - b * blockSize;
+                    if (at >= 0 && at < blockSize)
+                        midi.addEvent (e.on ? juce::MidiMessage::noteOn (1, e.note, 0.8f) : juce::MidiMessage::noteOff (1, e.note), at);
+                }
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                    left.push_back (buffer.getSample (0, i));
+            }
+            return left;
+        };
+        auto cents = [] (double hz, double reference) { return 1200.0 * std::log2 (hz / reference); };
+        auto biggestJump = [] (const std::vector<float>& s, double from, double to)
+        {
+            float jump = 0.0f;
+            for (size_t i = (size_t) (from * testSampleRate) + 1; i < (size_t) (to * testSampleRate); ++i)
+                jump = std::max (jump, std::abs (s[i] - s[i - 1]));
+            return jump;
+        };
+        const int a3 = noteA3, a4 = noteA3 + 12; // 220 Hz and 440 Hz
+
+        {
+            LapizAudioProcessor processor;
+            check (processor.getState().getRawParameterValue ("glide")->load() == 0.0f
+                       && processor.getState().getRawParameterValue ("mono")->load() < 0.5f,
+                   "Glide is off and Mono is off by default");
+        }
+
+        // Mono, Glide 0.3 s: hold A3, then press A4 while still holding it: the note slides up an octave without restarting.
+        const std::vector<Event> overlap { { 0.0, true, a3 }, { 0.5, true, a4 }, { 1.2, false, a4 }, { 1.9, false, a3 } };
+        const auto slide = playEvents ({ { "mono", 1.0f }, { "glide", 0.3f } }, overlap, 2.6f);
+        const double startHz = frequencyBetween (slide, 0.2, 0.45), midHz = frequencyBetween (slide, 0.6, 0.66);
+        const double upHz = frequencyBetween (slide, 0.95, 1.15), backHz = frequencyBetween (slide, 1.65, 1.85);
+        std::cout << "Mono glide: " << startHz << " Hz, sliding " << midHz << " Hz, then " << upHz << " Hz, back to " << backHz << " Hz" << std::endl;
+        check (std::abs (cents (startHz, 220.0)) < 3.0 && midHz > 240.0 && midHz < 420.0 && std::abs (cents (upHz, 440.0)) < 3.0,
+               "in Mono, pressing a key while another is held slides the note to it");
+        check (std::abs (cents (backHz, 220.0)) < 3.0, "letting go of the newer key slides back to the one still held");
+        check (biggestJump (slide, 0.45, 1.9) < 0.05f, "the slide is smooth: the note doesn't restart or click");
+        double tail = 0.0;
+        for (size_t i = (size_t) (2.4 * testSampleRate); i < slide.size(); ++i)
+            tail = std::max (tail, (double) std::abs (slide[i]));
+        check (tail < 1.0e-3, "letting go of every key ends the note");
+
+        // Mono: only one note sounds, even for a chord (the last key pressed).
+        const auto chord = playEvents ({ { "mono", 1.0f } }, { { 0.0, true, a3 }, { 0.0, true, a3 + 7 }, { 0.0, true, a4 } }, 0.6f);
+        check (std::abs (cents (frequencyBetween (chord, 0.2, 0.55), 440.0)) < 3.0, "in Mono a chord plays just its last note");
+
+        // Mono, separate notes (the first let go before the next): no slide, the new note starts on its own pitch.
+        const auto separate = playEvents ({ { "mono", 1.0f }, { "glide", 0.3f }, { "release", 0.01f } },
+                                          { { 0.0, true, a3 }, { 0.4, false, a3 }, { 0.5, true, a4 } }, 1.0f);
+        check (std::abs (cents (frequencyBetween (separate, 0.51, 0.56), 440.0)) < 5.0, "in Mono, separate notes don't slide");
+
+        // Poly with Glide: each new note slides in from the last one played.
+        const auto poly = playEvents ({ { "glide", 0.3f }, { "release", 0.01f } },
+                                      { { 0.0, true, a3 }, { 0.4, false, a3 }, { 0.5, true, a4 } }, 1.2f);
+        const double polyEarly = frequencyBetween (poly, 0.6, 0.66), polyLate = frequencyBetween (poly, 0.95, 1.15);
+        std::cout << "Poly glide: " << polyEarly << " Hz half way, then " << polyLate << " Hz" << std::endl;
+        check (polyEarly > 240.0 && polyEarly < 420.0 && std::abs (cents (polyLate, 440.0)) < 3.0,
+               "in Poly with Glide, a new note slides in from the last one played");
+
+        // Glide 0 and Mono off: exactly the same as before (no slides at all).
+        const auto plain = playEvents ({}, { { 0.0, true, a3 }, { 0.4, false, a3 }, { 0.5, true, a4 } }, 1.0f);
+        const auto zeroGlide = playEvents ({ { "glide", 0.0f }, { "mono", 0.0f } }, { { 0.0, true, a3 }, { 0.4, false, a3 }, { 0.5, true, a4 } }, 1.0f);
+        float difference = 0.0f;
+        for (size_t i = 0; i < plain.size(); ++i)
+            difference = std::max (difference, std::abs (plain[i] - zeroGlide[i]));
+        check (difference == 0.0f && std::abs (cents (frequencyBetween (plain, 0.51, 0.56), 440.0)) < 5.0, "with Glide off, notes don't slide");
+
+        // Mono with Glide 0: legato jumps straight to the new key, without restarting.
+        const auto jump = playEvents ({ { "mono", 1.0f } }, overlap, 1.2f);
+        check (std::abs (cents (frequencyBetween (jump, 0.51, 0.56), 440.0)) < 5.0, "in Mono with Glide off, overlapping notes jump without restarting");
+
+        // A long slide down from a high note, with everything moving, stays clean; switching Mono while notes ring doesn't hang.
+        const auto wild = playEvents ({ { "mono", 1.0f }, { "glide", 2.0f }, { "position", 2.0f / 3.0f }, { "unisonVoices", 6.0f }, { "analog", 1.0f } },
+                                      { { 0.0, true, noteHigh }, { 0.3, true, 36 }, { 1.5, false, 36 }, { 1.6, false, noteHigh } }, 2.5f);
+        check (allFinite (wild) && peakOf (wild) < 1.0f, "a 2-second slide down five octaves stays finite and below full scale");
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "release", 0.05f);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            auto run = [&] (juce::MidiBuffer midi, int blocks)
+            {
+                double loudest = 0.0;
+                for (int b = 0; b < blocks; ++b)
+                {
+                    buffer.clear();
+                    processor.processBlock (buffer, midi);
+                    midi.clear();
+                    for (int i = 0; i < blockSize; ++i)
+                        loudest = std::max (loudest, (double) std::abs (buffer.getSample (0, i)));
+                }
+                return loudest;
+            };
+            juce::MidiBuffer chordOn;
+            for (int n : { 48, 52, 55 })
+                chordOn.addEvent (juce::MidiMessage::noteOn (1, n, 0.8f), 0);
+            run (chordOn, 10);
+            setParam (processor, "mono", 1.0f); // switch while the chord rings
+            juce::MidiBuffer slideOn;
+            slideOn.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+            slideOn.addEvent (juce::MidiMessage::noteOn (1, 64, 0.8f), 100);
+            run (slideOn, 10);
+            setParam (processor, "mono", 0.0f); // and back, while the mono note slides
+            juce::MidiBuffer allUp;
+            for (int n : { 48, 52, 55, 60, 64 })
+                allUp.addEvent (juce::MidiMessage::noteOff (1, n), 0);
+            run (allUp, 40);
+            check (run ({}, 5) < 1.0e-4, "switching Mono on and off while notes play leaves no note stuck");
+        }
+    }
+
     // ---- Updates ----
     {
         using namespace UpdateLogic;

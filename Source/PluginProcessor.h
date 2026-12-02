@@ -6,6 +6,7 @@
 #include "Effects.h"
 #include "LapizVoice.h"
 #include "Wheels.h"
+#include "LapizSynth.h"
 
 // Which wavetable is loaded, and where it came from.
 struct TableChoice
@@ -113,9 +114,10 @@ private:
 
     static constexpr int numVoices = 8;
 
-    juce::Synthesiser synth;
+    LapizSynth synth;
     juce::MidiKeyboardState keyboardState;
     Wheels::State wheels;
+    float lastNotePlayed = -1.0f; // where a new note glides in from (audio thread only)
     juce::AudioProcessorValueTreeState parameters;
 
     // The current wavetable. The audio thread only ever reads audioTable, once per block.

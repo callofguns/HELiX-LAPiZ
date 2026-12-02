@@ -33,6 +33,11 @@ private:
     // Unison
     LabeledKnob unisonVoices, unisonDetune, unisonWidth;
 
+    // Glide
+    LabeledKnob glide;
+    juce::TextButton monoButton { "Mono" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> monoAttachment;
+
     // LFO
     LfoView lfoView;
     LfoShapeButton shapeButtons[6] { LfoShapeButton (0), LfoShapeButton (1), LfoShapeButton (2),
@@ -45,6 +50,6 @@ private:
     std::unique_ptr<juce::ParameterAttachment> shapeAttachment, targetAttachment, syncAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> restartAttachment;
 
-    juce::Rectangle<float> envPanel, unisonPanel, lfoPanel;
+    juce::Rectangle<float> envPanel, unisonPanel, glidePanel, lfoPanel;
     juce::Rectangle<int> shapeLabel, targetLabel, timingLabel;
 };

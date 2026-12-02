@@ -127,7 +127,7 @@ namespace Surprise
             default:                     volume = 0.6f;  break;
         }
         if (kind == pad)
-            volume *= 0.8f; // many copies plus chorus stack up, so pads need more room
+            volume *= 0.7f; // many copies plus chorus stack up (and Analog makes every note a little different), so pads need more room
         set ("volume", volume);
 
         // A name in the spirit of the built-in ones.

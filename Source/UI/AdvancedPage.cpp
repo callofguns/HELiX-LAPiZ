@@ -25,6 +25,11 @@ namespace
         return copies == 1 ? juce::String ("1 copy") : juce::String (copies) + " copies";
     }
 
+    juce::String glideText (double seconds)
+    {
+        return seconds < 0.0005 ? juce::String ("Off") : Format::seconds (seconds);
+    }
+
     juce::String detuneText (double v)
     {
         return juce::String (juce::roundToInt (v * LapizVoice::maxDetuneCents)) + " cents";
@@ -41,6 +46,7 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
       unisonVoices (processor.getState(), "unisonVoices", "Copies", "Unison Voices", Theme::Module::sound, copiesText),
       unisonDetune (processor.getState(), "unisonDetune", "Detune", "Unison Detune", Theme::Module::sound, detuneText),
       unisonWidth (processor.getState(), "unisonWidth", "Width", "Stereo Spread", Theme::Module::sound, Format::percent),
+      glide (processor.getState(), "glide", "Glide", "Portamento", Theme::Module::sound, glideText),
       lfoView (processor.getState(), processor.getLive().lfoCycles),
       rate (processor.getState(), "lfoRate", "Speed", "LFO Rate", Theme::Module::motion, lfoRateText),
       division (processor.getState(), "lfoDivision", "Speed", "LFO Sync Rate", Theme::Module::motion, divisionText),
@@ -52,7 +58,7 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
                                 (juce::Component*) &fenvSustain, (juce::Component*) &fenvRelease, (juce::Component*) &fenvAmount,
                                 (juce::Component*) &lfoView, (juce::Component*) &rate, (juce::Component*) &division,
                                 (juce::Component*) &amount, (juce::Component*) &unisonVoices, (juce::Component*) &unisonDetune,
-                                (juce::Component*) &unisonWidth })
+                                (juce::Component*) &unisonWidth, (juce::Component*) &glide })
         addAndMakeVisible (c);
 
     auto helpForKnob = [&] (LabeledKnob& knob, const juce::String& text)
@@ -80,6 +86,16 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
                                "chorus-like shimmer; a lot gives the wide 'supersaw' sound. Needs 2 or more Copies. Double-click to reset.");
     helpForKnob (unisonWidth, "Width (Stereo Spread): how far the copies spread between your left and right speakers. "
                               "0 % keeps them all in the middle. Needs 2 or more Copies. Double-click to reset.");
+
+    // ---- Glide ----
+    helpForKnob (glide, "Glide (Portamento): notes slide into each other instead of jumping, over this long. In Poly every new note "
+                        "slides in from the last one; in Mono notes slide when you hold one key and press another. Off at 0. Double-click to reset.");
+    monoButton.setClickingTogglesState (true);
+    Theme::setModule (monoButton, Theme::Module::sound);
+    addAndMakeVisible (monoButton);
+    monoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "mono", monoButton);
+    registerHelp (monoButton, "Mono: one note at a time, like a classic bass synth. Hold a key and press another to slide to it "
+                              "(set how long with Glide); let go and it slides back. Separate notes start fresh.");
 
     // ---- LFO shape ----
     const char* shapeHelp[6] = {
@@ -183,6 +199,7 @@ void AdvancedPage::paint (juce::Graphics& g)
 
     Panel::draw (g, envPanel, Theme::Module::tone, {}, "Brightness over time", "Filter envelope: sweeps the Brightness on every note");
     Panel::draw (g, unisonPanel, Theme::Module::sound, {}, "Thickness", "Unison: stacked, detuned copies of each note");
+    Panel::draw (g, glidePanel, Theme::Module::sound, {}, "Glide", "Notes slide");
     Panel::draw (g, lfoPanel, Theme::Module::motion, {}, "Wobble", "LFO: a repeating movement for one control");
 
     g.setColour (p.soft);
@@ -205,7 +222,10 @@ void AdvancedPage::resized()
     auto unison = left.removeFromBottom (Panel::titleHeight + knobRowHeight + 20);
     left.removeFromBottom (panelGap);
     envPanel = left.toFloat();
+    auto glideArea = unison.removeFromRight (128);
+    unison.removeFromRight (panelGap);
     unisonPanel = unison.toFloat();
+    glidePanel = glideArea.toFloat();
     lfoPanel = right.toFloat();
 
     auto knobRow = [] (juce::Rectangle<int> row, std::initializer_list<juce::Component*> knobs)
@@ -231,6 +251,15 @@ void AdvancedPage::resized()
         inner.removeFromTop (Panel::titleHeight);
         inner.removeFromBottom (10);
         knobRow (inner.removeFromBottom (knobRowHeight), { &unisonVoices, &unisonDetune, &unisonWidth });
+    }
+
+    // Glide: the Mono switch sits beside the title, the knob below.
+    {
+        auto inner = glideArea.reduced (14, 0);
+        monoButton.setBounds (inner.getRight() - 52, inner.getY() + 12, 52, 24);
+        inner.removeFromTop (Panel::titleHeight);
+        inner.removeFromBottom (10);
+        glide.setBounds (inner.removeFromBottom (knobRowHeight));
     }
 
     // Wobble

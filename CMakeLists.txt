@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.6.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,7 @@ target_sources(Lapiz PRIVATE
     Source/UI/EnvelopeView.h
     Source/Wavetable.h
     Source/LapizVoice.h
+    Source/LapizSynth.h
     Source/FilterMath.h
     Source/UpdateLogic.h
     Source/Updater.cpp

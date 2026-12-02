@@ -10,7 +10,7 @@
 // or the position in a list (filter type, LFO shape and target, note lengths).
 //
 // LAPiZ's theme: enchanting, magical and soft, sitting in the middle of the range.
-// Mostly pads and arps, with nothing piercingly high or very deep.
+// Mostly pads and arps, with nothing piercingly high, plus a set of thick, warm reese basses.
 namespace FactoryPresets
 {
     using Setting = std::pair<const char*, float>;
@@ -645,7 +645,7 @@ namespace FactoryPresets
                 { "reverbOn", 1.0f }, { "reverbSize", 0.85f }, { "reverbDamping", 0.6f }, { "reverbMix", 0.5f } } },
 
             // ---- Bass ----
-            // Round and mid-range, not deep sub bass.
+            // Round and mid-range basses first, then thick reese basses (below).
             { "Bass", "Round Bass", basicShapes,
               { { "position", 0.15f }, { "attack", 0.005f }, { "decay", 0.4f }, { "sustain", 0.8f }, { "release", 0.15f }, { "volume", 0.95f }, { "analog", 0.6f },
                 { "cutoff", 800.0f } } },
@@ -662,7 +662,62 @@ namespace FactoryPresets
               { { "position", saw }, { "sustain", 1.0f }, { "release", 0.15f }, { "volume", 1.00f }, { "analog", 0.7f },
                 { "cutoff", 600.0f }, { "resonance", 0.1f },
                 { "unisonVoices", 4.0f }, { "unisonDetune", 0.3f }, { "unisonWidth", 0.25f },
-                { "chorusOn", 1.0f }, { "chorusMix", 0.3f } } }
+                { "chorusOn", 1.0f }, { "chorusMix", 0.3f } } },
+
+            // ---- Thick reese basses ----
+            // Detuned saw stacks that slowly phase against each other, with a warm filter, Analog drift, a little Grit
+            // and Tape. The copies stay close to the middle (low Width), so the low end stays solid in mono.
+            // Thick, Deep, Growl and Ladder are Mono with a short Glide: hold one key and press another to slide.
+            { "Bass", "Thick Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 1.00f }, { "analog", 0.8f }, { "mono", 1.0f }, { "glide", 0.08f },
+                { "cutoff", 700.0f }, { "resonance", 0.15f },
+                { "unisonVoices", 4.0f }, { "unisonDetune", 0.35f }, { "unisonWidth", 0.3f },
+                { "distOn", 1.0f }, { "distDrive", 0.35f }, { "distTone", 0.35f }, { "distMix", 0.6f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.7f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Dark Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 1.00f }, { "analog", 0.85f },
+                { "cutoff", 400.0f }, { "resonance", 0.15f },
+                { "unisonVoices", 3.0f }, { "unisonDetune", 0.25f }, { "unisonWidth", 0.25f },
+                { "lfoTarget", toBrightness }, { "lfoAmount", 0.08f }, { "lfoSync", 0.0f }, { "lfoRate", 0.15f },
+                { "distOn", 1.0f }, { "distDrive", 0.4f }, { "distTone", 0.25f }, { "distMix", 0.6f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.8f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Ladder Bass", basicShapes,
+              { { "position", square }, { "attack", 0.003f }, { "decay", 0.4f }, { "sustain", 0.6f }, { "release", 0.15f }, { "volume", 1.00f }, { "analog", 1.0f }, { "mono", 1.0f }, { "glide", 0.12f },
+                { "cutoff", 500.0f }, { "resonance", 0.35f },
+                { "fenvAmount", 0.25f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.4f }, { "fenvSustain", 0.3f }, { "fenvRelease", 0.2f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.7f }, { "tapeWobble", 0.03f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Space Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.01f }, { "sustain", 1.0f }, { "release", 0.4f }, { "volume", 0.78f }, { "analog", 0.8f },
+                { "cutoff", 900.0f }, { "resonance", 0.1f },
+                { "unisonVoices", 6.0f }, { "unisonDetune", 0.45f }, { "unisonWidth", 0.3f },
+                { "distOn", 1.0f }, { "distDrive", 0.25f }, { "distTone", 0.4f }, { "distMix", 0.4f },
+                { "chorusOn", 1.0f }, { "chorusDepth", 0.3f }, { "chorusMix", 0.15f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbDamping", 0.7f }, { "reverbMix", 0.12f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.6f }, { "tapeWobble", 0.08f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Growl Reese", softSaw,
+              { { "position", 0.7f }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 1.00f }, { "analog", 0.8f }, { "mono", 1.0f }, { "glide", 0.06f },
+                { "cutoff", 600.0f }, { "resonance", 0.2f },
+                { "unisonVoices", 4.0f }, { "unisonDetune", 0.3f }, { "unisonWidth", 0.3f },
+                { "lfoTarget", toBrightness }, { "lfoShape", lfoTriangle }, { "lfoAmount", 0.12f }, { "lfoSync", 1.0f }, { "lfoDivision", div1_4 },
+                { "distOn", 1.0f }, { "distDrive", 0.5f }, { "distTone", 0.4f }, { "distMix", 0.7f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.6f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Tape Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.25f }, { "volume", 1.00f }, { "analog", 0.9f },
+                { "cutoff", 600.0f }, { "resonance", 0.12f },
+                { "unisonVoices", 4.0f }, { "unisonDetune", 0.3f }, { "unisonWidth", 0.2f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.9f }, { "tapeWobble", 0.15f }, { "tapeHiss", 0.05f } } },
+            { "Bass", "Deep Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 1.00f }, { "analog", 0.8f }, { "mono", 1.0f }, { "glide", 0.10f },
+                { "cutoff", 300.0f }, { "resonance", 0.1f },
+                { "unisonVoices", 3.0f }, { "unisonDetune", 0.22f }, { "unisonWidth", 0.15f },
+                { "distOn", 1.0f }, { "distDrive", 0.3f }, { "distTone", 0.2f }, { "distMix", 0.5f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.75f }, { "tapeWobble", 0.03f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Burnt Reese", basicShapes,
+              { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 0.88f }, { "analog", 0.8f },
+                { "cutoff", 1200.0f }, { "resonance", 0.15f },
+                { "unisonVoices", 4.0f }, { "unisonDetune", 0.4f }, { "unisonWidth", 0.3f },
+                { "distOn", 1.0f }, { "distDrive", 0.7f }, { "distTone", 0.5f }, { "distMix", 0.8f },
+                { "tapeOn", 1.0f }, { "tapeWarmth", 0.6f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } }
         };
         return presets;
     }
