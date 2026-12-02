@@ -54,6 +54,12 @@ struct VoiceParams
     // Pitch wheel and mod wheel
     const Wheels::State* wheels = nullptr;
 
+    // Glide: how long a note takes to slide to its pitch (0 = off), whether the synth is in Mono, and the last
+    // note played by any voice (where a new note slides in from). lastNote is only touched on the audio thread.
+    std::atomic<float>* glide = nullptr;
+    std::atomic<float>* mono = nullptr;
+    float* lastNote = nullptr;
+
     // The wavetable to play during the current block (set by the processor before each block).
     const Wavetable* const* table = nullptr;
 };
@@ -91,6 +97,14 @@ public:
     {
         noteFrequency = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
         level = velocity;
+
+        // Glide in Poly: the new note slides in from the last note played. (In Mono a fresh note never slides;
+        // the slides there come from glideTo, when keys overlap.)
+        const bool polyGlide = params.glide->load() > 0.0f && params.mono->load() < 0.5f && *params.lastNote >= 0.0f;
+        glideOffset = polyGlide ? *params.lastNote - (float) midiNoteNumber : 0.0f;
+        startSlide();
+        targetNote = midiNoteNumber;
+        *params.lastNote = (float) midiNoteNumber;
 
         // A restarted LFO begins at the start of its cycle, with its own random steps.
         noteLfoCycles = 0.0;
@@ -149,6 +163,18 @@ public:
         }
     }
 
+    // Mono: moves this note to another key without restarting it. It slides there over Glide's time
+    // (or jumps, at Glide 0), starting from wherever it is now, even half way through another slide.
+    void glideTo (int midiNoteNumber)
+    {
+        glideOffset += (float) (targetNote - midiNoteNumber);
+        startSlide();
+        targetNote = midiNoteNumber;
+        noteFrequency = juce::MidiMessage::getMidiNoteInHertz (midiNoteNumber);
+        *params.lastNote = (float) midiNoteNumber;
+        setKeyDown (true);
+    }
+
     // The wheels are read from Wheels::State once per block (the processor keeps it up to date from MIDI
     // on every channel), so notes that start while a wheel is held come out right too.
     void pitchWheelMoved (int) override {}
@@ -183,8 +209,14 @@ public:
         const float modStep = (modTarget - modNow) / (float) numSamples;
         const bool vibrato = modWhat == Wheels::vibrato && (modTarget > 0.0f || modNow > 0.0f);
         const float vibratoIncrement = Wheels::vibratoHz / (float) sampleRate;
+        // Glide: this note's distance from its key (in semitones) shrinks evenly and lands exactly on the key after
+        // the Glide time (see startSlide). Turning Glide to 0 ends any slide straight away.
+        if (params.glide->load() <= 0.0f)
+            glideOffset = 0.0f;
+
         const float highestWheelRatio = std::max (bendRatioNow, bendTarget)
-                                      * (vibrato ? std::exp2 (std::max (modNow, modTarget) * Wheels::vibratoSemitones / 12.0f) : 1.0f);
+                                      * (vibrato ? std::exp2 (std::max (modNow, modTarget) * Wheels::vibratoSemitones / 12.0f) : 1.0f)
+                                      * (glideOffset > 0.0f ? std::exp2 (glideOffset / 12.0f) : 1.0f); // sliding down from higher
 
         // Unison: each copy is detuned and panned by its place in the spread (-1 = far left and flat,
         // +1 = far right and sharp). Equal-power panning keeps a centred copy at full level.
@@ -244,6 +276,12 @@ public:
                 vibratoPhase += vibratoIncrement;
                 if (vibratoPhase >= 1.0f)
                     vibratoPhase -= 1.0f;
+            }
+
+            if (glideOffset != 0.0f)
+            {
+                pitchRatio *= std::exp2 (glideOffset / 12.0f);
+                glideOffset = std::abs (glideOffset) > std::abs (glideStep) ? glideOffset - glideStep : 0.0f;
             }
 
             const float lfo = lfoAmount > 0.0f ? Lfo::valueAt (lfoShape, lfoCycles, restartLfo ? randomSeed : 0u) * lfoAmount
@@ -381,6 +419,20 @@ private:
 
     // Where the pitch wheel (as a frequency ratio) and the mod wheel were at the end of the last block, and the vibrato's cycle.
     float bendRatioNow = 1.0f, modNow = 0.0f, vibratoPhase = 0.0f;
+
+    // Glide: the key this note is heading for, how far (in semitones) it still is from it, and how much closer
+    // it gets each sample.
+    int targetNote = 0;
+    float glideOffset = 0.0f, glideStep = 0.0f;
+
+    // A slide from where the note is now to its key, taking Glide's time (or no time, at Glide 0).
+    void startSlide()
+    {
+        const float samples = params.glide->load() * (float) getSampleRate();
+        if (samples < 1.0f)
+            glideOffset = 0.0f;
+        glideStep = samples >= 1.0f ? glideOffset / samples : 0.0f;
+    }
 
     // Analog: this note's differences (-1..1 each) and one slow drift per unison copy.
     juce::Random analogRandom;

@@ -70,6 +70,7 @@ target_sources(Lapiz PRIVATE
     Source/UI/EnvelopeView.h
     Source/Wavetable.h
     Source/LapizVoice.h
+    Source/LapizSynth.h
     Source/FilterMath.h
     Source/UpdateLogic.h
     Source/Updater.cpp

@@ -38,6 +38,9 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.unisonWidth  = parameters.getRawParameterValue ("unisonWidth");
     voiceParams.analog = parameters.getRawParameterValue ("analog");
     voiceParams.wheels = &wheels;
+    voiceParams.glide = parameters.getRawParameterValue ("glide");
+    voiceParams.mono = parameters.getRawParameterValue ("mono");
+    voiceParams.lastNote = &lastNotePlayed;
     wheels.bendRange.store (Settings::loadBendRange());
     wheels.modTarget.store ((float) Settings::loadModTarget());
     voiceParams.table = &blockTable;
@@ -121,6 +124,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lfoDivision", 1 }, "LFO Sync Rate",
                                                               divisions, Lfo::defaultDivision));
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lfoRetrigger", 1 }, "LFO Restart On Note", false));
+
+    // Glide: notes slide into each other. Off (0) by default. Mono plays one note at a time, sliding when keys overlap.
+    Range glideRange (0.0f, 2.0f);
+    glideRange.setSkewForCentre (0.25f);
+    layout.add (std::make_unique<Param> (juce::ParameterID { "glide", 1 }, "Glide", glideRange, 0.0f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "mono", 1 }, "Mono", false));
 
     // Unison. One copy by default, so the sound only thickens once you add copies.
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "unisonVoices", 1 }, "Unison Voices",
@@ -281,6 +290,7 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     advanceLfoClock (buffer.getNumSamples());
     readWheels (midi);
+    synth.setMono (parameters.getRawParameterValue ("mono")->load() > 0.5f);
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
     publishLiveState();
