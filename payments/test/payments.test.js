@@ -19,10 +19,15 @@ function fakeStripe() {
     calls,
     webhooks: real.webhooks,
     products: { create: async (params) => { calls.products.push(params); return { id: 'prod_test', default_price: 'price_test' }; } },
+    prices: { retrieve: async (id) => ({ id, product: 'prod_test' }) },
     checkout: { sessions: {
       create: async (params) => { calls.sessions.push(params); return { id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' }; },
-      retrieve: async (id) => ({ id, payment_status: id === 'cs_test_paid' ? 'paid' : 'unpaid', customer_details: { email: 'buyer@example.com' } }),
-      listLineItems: async () => ({ data: [{ price: { id: 'price_test' } }] }),
+      retrieve: async (id) => {
+        if (id === 'cs_test_unknown') throw Object.assign(new Error('No such checkout.session'), { statusCode: 404, code: 'resource_missing' });
+        return { id, payment_status: id.startsWith('cs_test_paid') ? 'paid' : 'unpaid', customer_details: { email: 'buyer@example.com' } };
+      },
+      // Bought at an older price of the same product, or a different product altogether.
+      listLineItems: async (id) => ({ data: [{ price: { id: 'price_old', product: id === 'cs_test_paidOther' ? 'prod_other' : 'prod_test' } }] }),
     } },
   };
 }
@@ -166,4 +171,14 @@ test('changing the price makes a new default price and switches the old one off'
   assert.equal(result.changed, true);
   assert.equal(store.getProduct().priceId, 'price_new');
   assert.equal((await updateProductPrice(stripe, store)).changed, false, 'running it again does nothing');
+});
+
+test('the purchase check looks at the product, so buyers from before a price change can still download', async (t) => {
+  const stripe = fakeStripe();
+  process.env.STRIPE_PRICE_ID = 'price_new';
+  t.after(() => { delete process.env.STRIPE_PRICE_ID; });
+  const findInstaller = async () => 'https://example.com/LAPiZ-setup.exe';
+  assert.equal((await getPurchase(stripe, 'cs_test_paid', { findInstaller })).paid, true, 'paid at an older price of LAPiZ');
+  assert.equal((await getPurchase(stripe, 'cs_test_paidOther', { findInstaller })).paid, false, 'paid for something else');
+  assert.deepEqual(await getPurchase(stripe, 'cs_test_unknown', { findInstaller }), { paid: false }, 'an unknown session is just not paid');
 });

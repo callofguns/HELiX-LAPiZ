@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Download LAPiZ after buying it.">
+<title>Thank you | LAPiZ by HELiX</title>
+<meta name="theme-color" content="#0f1d4a">
+<!-- Visitor counts (GoatCounter: no cookies, no personal data). Dashboard: https://helix-lapiz.goatcounter.com -->
+<script data-goatcounter="https://helix-lapiz.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,800&display=swap">
+<style>
+/* Same colors and fonts as the main page (index.html). */
+:root {
+  /* Dark-first: lapis lazuli ground, calcite-white text, pyrite-gold accent. */
+  --stone: #0f1d4a;        /* page ground: deep lapis */
+  --stone-deep: #0a1438;   /* wells, the wave display */
+  --vein: #22336e;         /* hairlines, borders */
+  --calcite: #eef1fb;      /* main text */
+  --mist: #a9b4d8;         /* secondary text */
+  --pyrite: #e2b84a;       /* accent: the gold flecks in lapis */
+  --ultramarine: #6f8bff;  /* the wave line */
+  /* The plugin's own module colors (Source/UI/Theme.h): one per step of the sound. */
+  --sound: #43c6c0; --tone: #a193ff; --shape: #ff8fa3; --motion: #f2b84b; --effects: #6bb8ff;
+  /* The plugin window itself, for the bottom-bar replica. */
+  --plugin-ground: #222936; --plugin-edge: #3a4456; --plugin-ink: #eef1f6; --plugin-soft: #9aa4b5; --plugin-news: #43c6c0;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  /* SF Pro on Apple devices (the visitor's own system font; Apple's license doesn't allow serving it),
+     Inter everywhere else. */
+  --body: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+    --pyrite: #8f6a0c; --ultramarine: #2f4fd6; color-scheme: light;
+    --sound: #066b67; --tone: #5b47d6; --shape: #b73656; --motion: #935a05; --effects: #1c66c1;
+    --plugin-ground: #dfe5ec; --plugin-edge: #c9d2dc; --plugin-ink: #1c2330; --plugin-soft: #4f5a6a; --plugin-news: #066b67;
+  }
+}
+:root[data-theme="light"] {
+  --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+  --pyrite: #8f6a0c; --ultramarine: #2f4fd6; color-scheme: light;
+  --sound: #066b67; --tone: #5b47d6; --shape: #b73656; --motion: #935a05; --effects: #1c66c1;
+  --plugin-ground: #dfe5ec; --plugin-edge: #c9d2dc; --plugin-ink: #1c2330; --plugin-soft: #4f5a6a; --plugin-news: #066b67;
+}
+
+/* Warning callout: red, readable on both looks. */
+:root { --warn: #ff8a8a; --warn-bg: rgba(255, 107, 107, 0.14); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --warn: #b42318; --warn-bg: #fdecea; } }
+:root[data-theme="light"] { --warn: #b42318; --warn-bg: #fdecea; }
+body { margin: 0; background: var(--stone); color: var(--calcite); font-family: var(--body); font-size: 1.0625rem; line-height: 1.6; }
+.wrap { max-width: 760px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: var(--pyrite); }
+a:focus-visible { outline: 2px solid var(--pyrite); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p { margin: 0; max-width: 62ch; }
+header { padding-block: clamp(32px, 6vw, 64px) clamp(32px, 5vw, 48px); }
+.brand { font-family: var(--display); font-weight: 800; font-size: 0.95rem; letter-spacing: 0.04em; color: var(--mist); text-decoration: none; display: inline-block; margin-bottom: 28px; }
+.brand:hover { color: var(--calcite); }
+.lede { color: var(--mist); margin-top: 16px; }
+.newest { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px); }
+.newest .wrap { display: grid; gap: 16px; justify-items: start; }
+.newest .whats-new { color: var(--mist); }
+form.buy { margin: 0; }
+button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.button { display: inline-block; background: var(--pyrite); color: var(--stone-deep); font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 999px; }
+:root[data-theme="light"] .button { color: #fff; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
+.small { color: var(--mist); font-size: 0.95rem; }
+.warning { max-width: 62ch; padding: 16px 20px; border-radius: 12px; border: 1px solid var(--warn); background: var(--warn-bg); color: var(--calcite); font-size: 1.0625rem; line-height: 1.55; }
+.warning b { color: var(--warn); }
+.warning a { color: var(--calcite); font-weight: 600; }
+.updates-note { margin-top: 24px; }
+.older { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px) clamp(48px, 8vw, 80px); }
+.versions { list-style: none; margin: 24px 0 0; padding: 0; }
+.version { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; padding-block: 16px; border-top: 1px solid var(--vein); }
+.version p { color: var(--mist); }
+.links { display: flex; gap: 20px; white-space: nowrap; }
+.links a { font-weight: 600; }
+@media (max-width: 600px) {
+  .version { grid-template-columns: minmax(0, 1fr); }
+}
+footer { border-top: 1px solid var(--vein); padding-block: 32px 48px; color: var(--mist); font-size: 0.92rem; }
+footer .wrap { display: grid; gap: 8px; }
+</style>
+.state { display: none; }
+.state.show { display: grid; gap: 16px; justify-items: start; }
+.steps { margin: 0; padding-left: 1.2em; color: var(--mist); display: grid; gap: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="./">&larr; LAPiZ by HELiX</a>
+    <h1 id="heading">Thank you</h1>
+  </div>
+</header>
+
+<main>
+  <section class="newest">
+    <div class="wrap">
+      <div class="state show" id="checking" role="status">
+        <p class="lede">Checking your payment&hellip;</p>
+      </div>
+
+      <div class="state" id="paid">
+        <p class="lede">Your payment went through. Thank you for buying LAPiZ!</p>
+        <a class="button" id="download" href="https://github.com/callofguns/HELiX-LAPiZ/releases/latest" data-goatcounter-click="download-after-purchase" data-goatcounter-title="Download after buying">Download LAPiZ</a>
+        <p class="small" id="receipt"></p>
+        <ol class="steps">
+          <li>Run the installer. LAPiZ goes into FL Studio's plugin folder.</li>
+          <li>In FL Studio, open <b>Options &gt; Manage plugins</b>, click <b>Find installed plugins</b>, then star LAPiZ.</li>
+          <li>That's it: from now on LAPiZ updates itself.</li>
+        </ol>
+        <p class="warning">Windows may warn that the installer is from an unknown publisher, because LAPiZ isn't code-signed yet: click <b>More info</b>, then <b>Run anyway</b>.</p>
+        <p class="small">Keep this page's address if you'd like to download LAPiZ again later.</p>
+      </div>
+
+      <div class="state" id="unpaid">
+        <p class="lede">We couldn't confirm your payment yet. Some payment methods take a moment to go through.</p>
+        <button class="button" type="button" id="again">Check again</button>
+        <p class="small">If you were charged and this doesn't change, reply to the receipt Stripe emailed you and we'll sort it out.</p>
+      </div>
+
+      <div class="state" id="missing">
+        <p class="lede">This page is where you land after buying LAPiZ.</p>
+        <a class="button" href="download.html">Get LAPiZ</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>LAPiZ is made by Dhruv under the HELiX name. It is open source, under the GNU Affero General Public License, version 3.</p>
+    <p><a href="https://github.com/callofguns/HELiX-LAPiZ">Source code on GitHub</a></p>
+    <p>Visits to this page are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // Asks the payments service whether this checkout was paid; only then does it give the download link.
+  const service = "https://lapiz-payments.vercel.app";
+  const sessionId = new URLSearchParams(location.search).get("session_id");
+  const show = (id) => document.querySelectorAll(".state").forEach(s => s.classList.toggle("show", s.id === id));
+
+  function check() {
+    if (!sessionId) { document.getElementById("heading").textContent = "Get LAPiZ"; show("missing"); return; }
+    show("checking");
+    fetch(service + "/purchase/" + encodeURIComponent(sessionId), { cache: "no-store" })
+      .then(r => r.json())
+      .then(d => {
+        if (!d.paid) { show("unpaid"); return; }
+        if (d.downloadUrl) document.getElementById("download").href = d.downloadUrl;
+        document.getElementById("receipt").textContent = d.email ? "Stripe has emailed your receipt to " + d.email + "." : "";
+        show("paid");
+      })
+      .catch(() => show("unpaid"));
+  }
+
+  document.getElementById("again").addEventListener("click", check);
+  check();
+})();
+</script>
+</body>
+</html>

@@ -35,18 +35,40 @@ export async function createCheckoutSession(stripe, store, {
   return { id: session.id, url: session.url };
 }
 
-// Whether a checkout was paid, asked of Stripe itself (so it's right even on a host that forgets its files).
-// Only a paid session gets the download link.
+// Whether a checkout was paid for LAPiZ, asked of Stripe itself (so it's right even on a host that forgets its
+// files). It checks the product, not the price, so people who bought before a price change can still download.
+// Only a paid session gets the download link; an unknown session is simply "not paid".
 export async function getPurchase(stripe, sessionId, { findInstaller = latestInstallerUrl } = {}) {
   if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId ?? '')) return { paid: false };
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
-  const priceId = process.env.STRIPE_PRICE_ID;
+
+  let session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId);
+  } catch (error) {
+    if (error.statusCode === 404 || error.code === 'resource_missing') return { paid: false };
+    throw error;
+  }
   if (session.payment_status !== 'paid') return { paid: false };
-  if (priceId) {
+
+  const productId = await sellingProductId(stripe);
+  if (productId) {
     const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 10 });
-    if (!items.data.some((item) => item.price?.id === priceId)) return { paid: false };
+    const productOf = (item) => (typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id);
+    if (!items.data.some((item) => productOf(item) === productId)) return { paid: false };
   }
   return { paid: true, email: session.customer_details?.email ?? null, downloadUrl: await findInstaller() };
+}
+
+// The product being sold: the product of STRIPE_PRICE_ID (looked up once), or none when that isn't set.
+let knownProduct = null;
+async function sellingProductId(stripe) {
+  const priceId = process.env.STRIPE_PRICE_ID;
+  if (!priceId) return null;
+  if (knownProduct?.priceId !== priceId) {
+    const price = await stripe.prices.retrieve(priceId);
+    knownProduct = { priceId, productId: typeof price.product === 'string' ? price.product : price.product.id };
+  }
+  return knownProduct.productId;
 }
 
 // The newest LAPiZ installer on GitHub (falls back to the release page if GitHub can't be reached).
