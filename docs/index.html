@@ -28,7 +28,6 @@
   "url": "https://callofguns.github.io/HELiX-LAPiZ/",
   "image": "https://callofguns.github.io/HELiX-LAPiZ/images/simple.png",
   "downloadUrl": "https://callofguns.github.io/HELiX-LAPiZ/download.html",
-  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "author": { "@type": "Organization", "name": "HELiX" },
   "offers": { "@type": "Offer", "price": "9.99", "priceCurrency": "USD" }
 }
@@ -124,8 +123,9 @@ section { padding-block: clamp(48px, 8vw, 88px); border-top: 1px solid var(--vei
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
 .quiet-link { color: var(--calcite); font-weight: 600; }
 .patches-title { margin: 40px 0 16px; }
-form.buy { margin: 0; display: inline; }
-button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.get .wrap { display: grid; gap: 16px; justify-items: center; text-align: center; }
+.get h2 { margin: 0; }
+.get .lede { margin: 0; }
 
 .scope { display: grid; gap: 16px; }
 .scope canvas {
@@ -233,9 +233,9 @@ footer .wrap { display: grid; gap: 8px; }
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
         <p class="tagline">An infinite analog synth plugin</p>
         <p class="facts">Roll the die and LAPiZ makes a brand-new sound, every time. Plain-English controls tell you what every knob does.</p>
-        <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.8. Open source under the AGPLv3.</p>
+        <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.8.</p>
         <div class="actions">
-          <form class="buy" method="post" action="https://lapiz-payments.vercel.app/create-checkout-session"><button class="button" type="submit" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ &ndash; $9.99</button></form>
+          <a class="button" href="download.html" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ</a>
           <a class="quiet-link" href="#install">How to install</a>
         </div>
       </div>
@@ -374,7 +374,7 @@ footer .wrap { display: grid; gap: 8px; }
         <figcaption>The bottom of the LAPiZ window, once an update has been installed</figcaption>
       </figure>
       <ul class="update-points">
-        <li><b>Safe.</b> Updates only come from LAPiZ's own releases on GitHub, and each download is checked before it's installed. If anything goes wrong, your current version stays as it was.</li>
+        <li><b>Safe.</b> Updates only come from LAPiZ's own releases, and each download is checked before it's installed. If anything goes wrong, your current version stays as it was.</li>
         <li><b>Your choice.</b> Open the gear menu to turn automatic updates off, or click <b>Check for updates now</b>.</li>
         <li><b>On version 1.1 or older?</b> Install 1.2 once using the steps below. Updates are automatic from then on.</li>
       </ul>
@@ -394,15 +394,21 @@ footer .wrap { display: grid; gap: 8px; }
         <li><p>Find LAPiZ in the list (made by HELiX) and click its star. It now shows up in the plugin browser and the Channel Rack's + menu.</p></li>
       </ol>
       <p class="note">That's the only time you need to install it. New versions arrive by themselves.</p>
-      <p class="note">Prefer to build it yourself? The README on GitHub has the steps. You need Visual Studio Build Tools and CMake.</p>
+    </div>
+  </section>
+
+  <section class="get">
+    <div class="wrap">
+      <h2>Get LAPiZ</h2>
+      <p class="lede">Endless sounds, one click away. $9.99 once, with every update included.</p>
+      <a class="button" href="download.html" data-goatcounter-click="buy-bottom" data-goatcounter-title="Buy button (bottom)">Buy LAPiZ</a>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>LAPiZ is made by Dhruv under the HELiX name. It is open source: you can use it, study it, change it and share it under the GNU Affero General Public License, version 3.</p>
-    <p><a href="https://github.com/callofguns/HELiX-LAPiZ" data-goatcounter-click="source-code" data-goatcounter-title="Source code link">Source code on GitHub</a></p>
+    <p>LAPiZ is made by Dhruv under the HELiX name.</p>
     <p>Visits to this page are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
     <p>Built with JUCE. VST is a registered trademark of Steinberg Media Technologies GmbH.</p>
   </div>
