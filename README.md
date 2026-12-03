@@ -1,6 +1,8 @@
 # LAPiZ
 
-A wavetable synth by HELiX for FL Studio (VST3, Windows), built to be powerful but easy for beginners:
+An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 120 built-in sounds are
+there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
 - **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
