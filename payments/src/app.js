@@ -1,12 +1,14 @@
 import express from 'express';
-import { createCheckoutSession } from './checkout.js';
+import { createCheckoutSession, getPurchase, SITE } from './checkout.js';
 import { handleStripeEvent, verifyStripeEvent } from './webhooks.js';
 
 // The web service:
 //   POST /create-checkout-session  starts a checkout and sends the customer to Stripe's payment page
+//   GET  /purchase/:sessionId      for the thank-you page: was it paid, and where's the download
 //   POST /webhook                  receives Stripe's events (checkout.session.completed)
 //   GET  /health                   a quick "is it running?" check
-export function createApp({ stripe, store, webhookSecret = process.env.STRIPE_WEBHOOK_SECRET, logger = console }) {
+export function createApp({ stripe, store, webhookSecret = process.env.STRIPE_WEBHOOK_SECRET, logger = console,
+                            findInstaller, allowedOrigin = process.env.SITE_ORIGIN || new URL(SITE).origin }) {
   const app = express();
 
   // The webhook needs the body exactly as Stripe sent it to check the signature, so it's read raw,
@@ -41,6 +43,18 @@ export function createApp({ stripe, store, webhookSecret = process.env.STRIPE_WE
     } catch (error) {
       logger.error(`Couldn't create a Checkout Session: ${error.message}`);
       return res.status(500).json({ error: "Couldn't start checkout." });
+    }
+  });
+
+  // The thank-you page (on the website, another origin) asks here whether the payment went through.
+  app.get('/purchase/:sessionId', async (req, res) => {
+    res.set('Access-Control-Allow-Origin', allowedOrigin);
+    res.set('Cache-Control', 'no-store');
+    try {
+      return res.json(await getPurchase(stripe, req.params.sessionId, findInstaller ? { findInstaller } : {}));
+    } catch (error) {
+      logger.error(`Couldn't look up purchase: ${error.message}`);
+      return res.status(500).json({ paid: false, error: "Couldn't check the payment." });
     }
   });
 
