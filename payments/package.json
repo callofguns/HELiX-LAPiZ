@@ -1,0 +1,17 @@
+{
+  "name": "lapiz-payments",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sells a digital product with Stripe Checkout and Managed Payments (Stripe handles sales tax and VAT, fraud and customer support).",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "create-product": "node scripts/create-product.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "stripe": "23.2.0"
+  }
+}
