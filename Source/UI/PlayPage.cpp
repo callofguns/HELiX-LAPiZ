@@ -44,8 +44,19 @@ void PlayPage::Switch::paintButton (juce::Graphics& g, bool highlighted, bool)
 
 //==============================================================================
 PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
-    : processor (p), state (p.getState()), wave (p)
+    : processor (p), state (p.getState()), rollBar (p), wave (p)
 {
+    // ---- Roll: the die, big ----
+    addAndMakeVisible (rollBar);
+    registerHelp (rollBar.getRollButton(), "Roll a new sound: the die makes a brand-new sound from scratch, always a musical one. "
+                                           "Every roll is different, so there's no end to them. Pick what kind of sound to roll from the menu beside it.");
+    registerHelp (rollBar.getBackButton(), "Back: returns to your previous roll, with any changes you made to it. "
+                                           "After loading a preset, it takes you back to your last roll.");
+    registerHelp (rollBar.getForwardButton(), "Forward: goes to your next roll again, after you've gone back.");
+    registerHelp (rollBar.getKindButton(), "Roll type: what kind of sound the die makes. Anything, or just pads, plucks, keys, bells or leads.");
+    registerHelp (rollBar.getKeepButton(), "Keep: stars this sound. A roll is saved into your presets (Documents\\LAPiZ\\Presets) under its name, "
+                                           "so you'll find it in Favorites and Mine. Click again to take the star off.");
+
     wave.setDrawBackground (false);
     addAndMakeVisible (wave);
     registerHelp (wave, "The waves of this sound's wavetable, stacked from front to back. The bright one is the wave you hear now; "
@@ -196,7 +207,10 @@ juce::String PlayPage::tagLine() const
     for (auto& preset : FactoryPresets::list())
         if (category.isEmpty() && name == preset.name)
             category = juce::String (preset.category).isEmpty() ? juce::String ("Init") : juce::String (preset.category);
-    parts.add (category.isNotEmpty() ? category : juce::String ("Surprise"));
+    if (category.isEmpty())
+        category = processor.isOnRoll() ? "Roll " + juce::String (processor.getRollNumber()) + " of " + juce::String (processor.getRollCount())
+                                        : juce::String ("New sound");
+    parts.add (category);
 
     auto value = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
     if (value ("mono") > 0.5f)    parts.add ("Mono");
@@ -345,8 +359,9 @@ void PlayPage::resized()
     // ---- The waves, Attack and Release ----
     {
         auto h = hero.toNearestInt();
-        tagsArea = h.withTrimmedTop (12).withHeight (20);
-        auto sides = h.withTrimmedTop (44).withTrimmedBottom (20);
+        rollBar.setBounds (h.getCentreX() - RollBar::rollCentre, h.getY() + 14, RollBar::rowWidth, 38); // the Roll button itself is centered
+        tagsArea = h.withTrimmedTop (60).withHeight (20);
+        auto sides = h.withTrimmedTop (90).withTrimmedBottom (20);
         auto left = sides.removeFromLeft (84).withTrimmedLeft (20);
         auto right = sides.removeFromRight (84).withTrimmedRight (20);
         attackLabel = left.removeFromBottom (22);

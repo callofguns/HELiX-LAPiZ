@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <juce_core/juce_core.h>
 #include "FactoryPresets.h"
 
@@ -9,6 +10,10 @@
 // Settings it doesn't mention stay at their defaults, like a built-in preset.
 namespace Surprise
 {
+    // What kind of sound to make. "anything" picks one at random, mostly pads and plucks.
+    enum class Kind { anything = 0, pad, pluck, keys, bell, lead };
+    inline constexpr std::array<const char*, 6> kindNames { "Anything", "Pads", "Plucks", "Keys", "Bells", "Leads" };
+
     struct Sound
     {
         juce::String name;   // e.g. "Velvet Bloom"
@@ -16,7 +21,7 @@ namespace Surprise
         std::vector<std::pair<juce::String, float>> settings; // parameter id, real value
     };
 
-    inline Sound make (juce::Random& random)
+    inline Sound make (juce::Random& random, Kind wanted = Kind::anything)
     {
         using namespace FactoryPresets;
 
@@ -32,9 +37,10 @@ namespace Surprise
         Sound sound;
         auto set = [&sound] (const char* id, float value) { sound.settings.emplace_back (id, value); };
 
-        enum Kind { pad, pluck, keys, bell, lead };
-        const float roll = random.nextFloat();
-        const Kind kind = roll < 0.35f ? pad : roll < 0.65f ? pluck : roll < 0.82f ? keys : roll < 0.92f ? bell : lead;
+        enum { pad = (int) Kind::pad, pluck, keys, bell, lead };
+        const float roll = random.nextFloat(); // drawn even when the kind is chosen, so a seed always makes the same "anything" sound
+        const int kind = wanted != Kind::anything ? (int) wanted
+                       : roll < 0.35f ? pad : roll < 0.65f ? pluck : roll < 0.82f ? keys : roll < 0.92f ? bell : lead;
 
         // The wavetable. Bitcrush and Sync Saw are the edgiest, so they turn up least.
         switch (kind)

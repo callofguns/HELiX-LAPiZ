@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.8.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,6 +54,8 @@ target_sources(Lapiz PRIVATE
     Source/UI/KeyframeList.h
     Source/UI/WavetablePicker.h
     Source/UI/PresetBar.h
+    Source/UI/RollBar.h
+    Source/UI/Favorites.h
     Source/UI/Icons.h
     Source/UI/PianoKeyboard.h
     Source/UI/WheelControl.h

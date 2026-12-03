@@ -716,7 +716,7 @@ namespace FactoryPresets
             { "Bass", "Burnt Reese", basicShapes,
               { { "position", saw }, { "attack", 0.005f }, { "sustain", 1.0f }, { "release", 0.2f }, { "volume", 0.88f }, { "analog", 0.8f },
                 { "cutoff", 1200.0f }, { "resonance", 0.15f },
-                { "unisonVoices", 4.0f }, { "unisonDetune", 0.4f }, { "unisonWidth", 0.3f },
+                { "unisonVoices", 4.0f }, { "unisonDetune", 0.4f }, { "unisonWidth", 0.2f },
                 { "distOn", 1.0f }, { "distDrive", 0.7f }, { "distTone", 0.5f }, { "distMix", 0.8f },
                 { "tapeOn", 1.0f }, { "tapeWarmth", 0.6f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } }
         };

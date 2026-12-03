@@ -15,6 +15,7 @@
 #include "UI/WavesPage.h"
 #include "PluginEditor.h"
 #include "UI/Settings.h"
+#include "UI/Favorites.h"
 
 namespace
 {
@@ -1094,6 +1095,80 @@ int main (int argc, char** argv)
             changed = processor.getPresetName() != first;
         }
         check (changed && processor.getPresetFile() == juce::File(), "clicking Surprise again makes a different, unsaved sound");
+
+        // Roll types: each kind makes that kind of sound, and plays at a good level.
+        bool kindsOk = true, kindsPlay = true;
+        for (int k = 1; k < (int) Surprise::kindNames.size(); ++k)
+        {
+            const auto kind = (Surprise::Kind) k;
+            for (int seed = 1; seed <= 30; ++seed)
+            {
+                juce::Random random (seed * 31 + k);
+                const auto sound = Surprise::make (random, kind);
+                float attack = -1.0f;
+                for (auto& [id, value] : sound.settings)
+                    if (id == "attack")
+                        attack = value;
+                kindsOk = kindsOk && (kind == Surprise::Kind::pad ? attack >= 0.4f : attack >= 0.0f && attack <= 0.05f);
+
+                const auto level = playChord ([seed, k, kind] (LapizAudioProcessor& p) { juce::Random r (seed * 31 + k); p.loadSurprise (r, kind); });
+                const bool ok = level.finite && level.rms > 0.005 && level.peak < 1.0f;
+                if (! ok)
+                    std::cout << "      " << Surprise::kindNames[(size_t) k] << " roll " << seed << ": peak " << level.peak << ", rms " << level.rms << std::endl;
+                kindsPlay = kindsPlay && ok;
+            }
+        }
+        check (kindsOk, "a roll type makes that kind of sound (pads swell in, the others start quickly)");
+        check (kindsPlay, "every roll type is audible and below full scale");
+    }
+
+    // ---- Roll history: back and forward through your rolls ----
+    {
+        LapizAudioProcessor processor;
+        check (! processor.canGoBackToRoll() && ! processor.canGoForwardToRoll(), "before the first roll, there's nothing to go back to");
+        juce::StringArray names;
+        for (int i = 0; i < 3; ++i)
+        {
+            juce::Random random (100 + i);
+            processor.loadSurprise (random);
+            names.add (processor.getPresetName());
+        }
+        check (processor.isOnRoll() && processor.getRollNumber() == 3 && processor.getRollCount() == 3
+                   && processor.canGoBackToRoll() && ! processor.canGoForwardToRoll(),
+               "after three rolls you're on the third, and can only go back");
+
+        auto* cutoff = processor.getState().getParameter ("cutoff");
+        processor.backToRoll();
+        const bool backWorks = processor.getPresetName() == names[1] && processor.isOnRoll();
+        cutoff->setValueNotifyingHost (0.123f); // a change to roll 2
+        processor.backToRoll();
+        const bool backAgain = processor.getPresetName() == names[0] && ! processor.canGoBackToRoll();
+        processor.forwardToRoll();
+        const bool changeKept = processor.getPresetName() == names[1] && std::abs (cutoff->getValue() - 0.123f) < 0.001f;
+        check (backWorks && backAgain, "Back steps through earlier rolls");
+        check (changeKept, "going forward again keeps the changes you made to a roll");
+
+        processor.loadFactoryPreset (3);
+        const bool offRoll = ! processor.isOnRoll() && processor.canGoBackToRoll() && ! processor.canGoForwardToRoll();
+        processor.backToRoll();
+        check (offRoll && processor.getPresetName() == names[1] && std::abs (cutoff->getValue() - 0.123f) < 0.001f,
+               "after loading a preset, Back returns to the roll you were on");
+
+        juce::Random random (200);
+        processor.loadSurprise (random);
+        check (processor.getRollNumber() == 4 && processor.getRollCount() == 4, "a new roll goes on the end, so no roll is lost");
+
+        // Keeping a roll: one click saves it into your presets and stars it.
+        const auto previousFavorites = Settings::loadFavorites();
+        const auto name = processor.getPresetName();
+        const bool kept = Favorites::toggle (processor);
+        const auto file = processor.getPresetFile();
+        check (kept && file.existsAsFile() && file.getFileNameWithoutExtension().startsWith (name)
+                   && Settings::loadFavorites().contains ("file:" + file.getFullPathName()) && Favorites::isStarred (processor),
+               "starring a roll saves it into your presets and makes it a favorite");
+        check (! processor.isOnRoll() && processor.canGoBackToRoll(), "a kept roll is a preset now, and Back still reaches your rolls");
+        Settings::saveFavorites (previousFavorites);
+        file.deleteFile();
     }
 
     // ---- Favorites and window size (saved settings) ----

@@ -16,23 +16,32 @@ public:
         setTitle (name); // what a screen reader says
     }
 
+    // In the Sound color, border and icon, so it stands out (the die).
+    void setAccent (bool on) { accent = on; repaint(); }
+
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const auto& p = Theme::get();
-        const auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const auto r = getLocalBounds().toFloat().reduced (accent ? 0.75f : 0.5f);
         const float alpha = isEnabled() ? 1.0f : 0.35f;
 
-        if ((highlighted || down) && isEnabled())
+        if (accent)
+        {
+            g.setColour (p.sound.withAlpha (highlighted || down ? 0.28f : 0.14f));
+            Theme::fillSquircle (g, r, 6.0f);
+        }
+        else if ((highlighted || down) && isEnabled())
         {
             g.setColour (p.well);
             Theme::fillSquircle (g, r, 6.0f);
         }
-        g.setColour (p.edge);
-        Theme::strokeSquircle (g, r, 6.0f, 1.0f);
+        g.setColour (accent ? p.sound : p.edge);
+        Theme::strokeSquircle (g, r, 6.0f, accent ? 1.5f : 1.0f);
 
         const auto c = r.getCentre();
         const float size = juce::jmin (r.getWidth(), r.getHeight()) * 0.3f; // half the icon's height
-        const auto ink = (highlighted || down ? p.ink : p.soft).withMultipliedAlpha (alpha);
+        const auto ink = (accent ? (highlighted || down ? p.sound.brighter (0.3f) : p.sound)
+                                 : (highlighted || down ? p.ink : p.soft)).withMultipliedAlpha (alpha);
         const juce::PathStrokeType stroke (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
         g.setColour (ink);
 
@@ -101,4 +110,5 @@ public:
 
 private:
     Icon icon;
+    bool accent = false;
 };
