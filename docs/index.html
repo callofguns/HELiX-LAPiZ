@@ -123,6 +123,7 @@ section { padding-block: clamp(48px, 8vw, 88px); border-top: 1px solid var(--vei
 :root[data-theme="light"] .button { color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
 .quiet-link { color: var(--calcite); font-weight: 600; }
+.patches-title { margin: 40px 0 16px; }
 form.buy { margin: 0; display: inline; }
 button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 
@@ -230,7 +231,8 @@ footer .wrap { display: grid; gap: 8px; }
     <div class="hero-grid">
       <div>
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
-        <p class="tagline">A wavetable synth for FL Studio that tells you what every knob does</p>
+        <p class="tagline">An infinite analog synth plugin</p>
+        <p class="facts">Roll the die and LAPiZ makes a brand-new sound, every time. Plain-English controls tell you what every knob does.</p>
         <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.8. Open source under the AGPLv3.</p>
         <div class="actions">
           <form class="buy" method="post" action="https://lapiz-payments.vercel.app/create-checkout-session"><button class="button" type="submit" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ &ndash; $9.99</button></form>
@@ -251,6 +253,35 @@ footer .wrap { display: grid; gap: 8px; }
 </header>
 
 <main>
+  <section>
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Infinite sounds, one click away</h2>
+        <p class="lede">Click the die and LAPiZ builds a brand-new sound from scratch: a pad, pluck, keys, bell or lead, with every setting picked to sound soft, warm and musical. Click again and it's another. There's no end to them, so you never run out of presets. Keep rolling until one makes you smile, then click Save to keep it, or the star to keep it among your favorites.</p>
+        <p class="lede">Prefer to start from something? There are <b>120 built-in sounds</b> too, from pads to basses. Pick one from the library on the Play screen, change anything you like, and save your version. Your presets live in Documents\LAPiZ\Presets and show up in every project.</p>
+      </div>
+      <figure class="demo-video">
+        <video id="surprise-demo" muted loop playsinline preload="none" width="720" height="420"
+               poster="images/surprise-demo.jpg"
+               aria-label="LAPiZ demo: the die makes two surprise sounds, then the preset list opens with Favorites on top and the starred Moonlit Haze comes back.">
+        </video>
+        <figcaption>Roll the die for a brand-new sound, then find your starred favorites at the top of the list</figcaption>
+      </figure>
+      <h3 class="patches-title">The 120 built-in sounds</h3>
+      <div class="patches">
+        <div class="patch-row"><h3>Pad<span class="count">40</span></h3><ul><li>Warm Pad</li> <li>Glass Pad</li> <li>Ultramarine</li> <li>Gold Flecks</li> <li>Moonlit Haze</li> <li>Velvet Air</li> <li>Dream Bloom</li> <li>Starlit Drift</li> <li>Slow Tide</li> <li>Cloud Walk</li> <li>Lullaby</li> <li>Hazy Memory</li> <li>Enchanted Forest</li> <li>Crystal Cavern</li> <li>Twilight</li> <li>Aurora</li> <li>Floating</li> <li>Soft Focus</li> <li>Warm Blanket</li> <li>Spellbound</li> <li>Halo</li> <li>Pulse Pad</li> <li>Breathing Pad</li> <li>Sunrise</li> <li>Night Garden</li> <li>Distant Lights</li> <li>Mist</li> <li>Ember Glow</li> <li>Fairy Dust</li> <li>Velvet Glow</li> <li>Analog Dusk</li> <li>Tape Bloom</li> <li>Amber Glow</li> <li>Honey Haze</li> <li>Velvet Reel</li> <li>Cassette Dreams</li> <li>Sunlit Tape</li> <li>Oak Room</li> <li>Soft Static</li> <li>Midnight Reel</li></ul></div>
+        <div class="patch-row"><h3>Arp<span class="count">22</span></h3><ul><li>Crystal Steps</li> <li>Music Box</li> <li>Starfall</li> <li>Bubble Pop</li> <li>Dewdrop</li> <li>Wand Spark</li> <li>Lantern</li> <li>Ripple</li> <li>Fireflies</li> <li>Spinning Wheel</li> <li>Moon Steps</li> <li>Glitter Arp</li> <li>Silver Thread</li> <li>Clockwork</li> <li>Pixie Pluck</li> <li>Gentle Rain</li> <li>Echo Garden</li> <li>Pulse Runner</li> <li>Mirror Arp</li> <li>Daydream Arp</li> <li>Hypno</li> <li>Sapphire Run</li></ul></div>
+        <div class="patch-row"><h3>Pluck<span class="count">12</span></h3><ul><li>Soft Pluck</li> <li>Digital Pluck</li> <li>Harp Glow</li> <li>Kalimba Dream</li> <li>Velvet Pluck</li> <li>Glass Harp</li> <li>Marimba Haze</li> <li>Star Pluck</li> <li>Felt Pluck</li> <li>Woodland</li> <li>Shimmer Pluck</li> <li>Paper Lantern</li></ul></div>
+        <div class="patch-row"><h3>Keys<span class="count">12</span></h3><ul><li>PWM Keys</li> <li>Velvet Keys</li> <li>Glass Keys</li> <li>Warm Tines</li> <li>Hazy Keys</li> <li>Lo-fi Keys</li> <li>Celeste</li> <li>Soft Organ</li> <li>Midnight Organ</li> <li>Chapel Organ</li> <li>Dream Keys</li> <li>Moon Keys</li></ul></div>
+        <div class="patch-row"><h3>Bell<span class="count">8</span></h3><ul><li>Fairy Bells</li> <li>Glass Bells</li> <li>Temple Bell</li> <li>Crystal Bowl</li> <li>Moon Bell</li> <li>Starbells</li> <li>Tiny Bells</li> <li>Wind Chimes</li></ul></div>
+        <div class="patch-row"><h3>Lead<span class="count">8</span></h3><ul><li>Flute Spirit</li> <li>Ocarina</li> <li>Whistle</li> <li>Glide Lead</li> <li>Singing Saw</li> <li>Lullaby Lead</li> <li>Mellow Sync</li> <li>Soft Square</li></ul></div>
+        <div class="patch-row"><h3>Texture<span class="count">6</span></h3><ul><li>Whispering Wind</li> <li>Magic Swirl</li> <li>Underwater</li> <li>Spell Cast</li> <li>Wishing Well</li> <li>Haunted Music Box</li></ul></div>
+        <div class="patch-row"><h3>Bass<span class="count">12</span></h3><ul><li>Round Bass</li> <li>Velvet Bass</li> <li>Pluck Bass</li> <li>Soft Reese</li> <li>Thick Reese</li> <li>Dark Reese</li> <li>Ladder Bass</li> <li>Space Reese</li> <li>Growl Reese</li> <li>Tape Reese</li> <li>Deep Reese</li> <li>Burnt Reese</li></ul></div>
+        <div class="patch-row"><h3>Start fresh<span class="count">1</span></h3><ul><li>Init</li></ul></div>
+      </div>
+    </div>
+  </section>
+
   <section>
     <div class="wrap">
       <div class="section-head">
@@ -325,33 +356,6 @@ footer .wrap { display: grid; gap: 8px; }
           <p id="tab-text" class="lede"></p>
           <ul id="tab-points"></ul>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <div class="section-head">
-        <h2>120 sounds to start from</h2>
-        <p class="lede">LAPiZ sounds soft and a little magical, and sits in the middle of the mix: mostly pads and arps, plus plucks, keys, bells, gentle leads, textures and round basses. Pick one from the preset bar at the top of the window, change anything you like, then click Save to keep your version. Your presets are saved in Documents\LAPiZ\Presets and show up in every project. Click the star to keep your favorites at the top of the list, or roll the die for <b>Surprise me</b>: a brand-new sound made at random, always a musical one.</p>
-      </div>
-      <figure class="demo-video">
-        <video id="surprise-demo" muted loop playsinline preload="none" width="720" height="420"
-               poster="images/surprise-demo.jpg"
-               aria-label="LAPiZ demo: the die makes two surprise sounds, then the preset list opens with Favorites on top and the starred Moonlit Haze comes back.">
-        </video>
-        <figcaption>Roll the die for a surprise, then find your starred sounds at the top of the list</figcaption>
-      </figure>
-      <div class="patches">
-        <div class="patch-row"><h3>Pad<span class="count">40</span></h3><ul><li>Warm Pad</li> <li>Glass Pad</li> <li>Ultramarine</li> <li>Gold Flecks</li> <li>Moonlit Haze</li> <li>Velvet Air</li> <li>Dream Bloom</li> <li>Starlit Drift</li> <li>Slow Tide</li> <li>Cloud Walk</li> <li>Lullaby</li> <li>Hazy Memory</li> <li>Enchanted Forest</li> <li>Crystal Cavern</li> <li>Twilight</li> <li>Aurora</li> <li>Floating</li> <li>Soft Focus</li> <li>Warm Blanket</li> <li>Spellbound</li> <li>Halo</li> <li>Pulse Pad</li> <li>Breathing Pad</li> <li>Sunrise</li> <li>Night Garden</li> <li>Distant Lights</li> <li>Mist</li> <li>Ember Glow</li> <li>Fairy Dust</li> <li>Velvet Glow</li> <li>Analog Dusk</li> <li>Tape Bloom</li> <li>Amber Glow</li> <li>Honey Haze</li> <li>Velvet Reel</li> <li>Cassette Dreams</li> <li>Sunlit Tape</li> <li>Oak Room</li> <li>Soft Static</li> <li>Midnight Reel</li></ul></div>
-        <div class="patch-row"><h3>Arp<span class="count">22</span></h3><ul><li>Crystal Steps</li> <li>Music Box</li> <li>Starfall</li> <li>Bubble Pop</li> <li>Dewdrop</li> <li>Wand Spark</li> <li>Lantern</li> <li>Ripple</li> <li>Fireflies</li> <li>Spinning Wheel</li> <li>Moon Steps</li> <li>Glitter Arp</li> <li>Silver Thread</li> <li>Clockwork</li> <li>Pixie Pluck</li> <li>Gentle Rain</li> <li>Echo Garden</li> <li>Pulse Runner</li> <li>Mirror Arp</li> <li>Daydream Arp</li> <li>Hypno</li> <li>Sapphire Run</li></ul></div>
-        <div class="patch-row"><h3>Pluck<span class="count">12</span></h3><ul><li>Soft Pluck</li> <li>Digital Pluck</li> <li>Harp Glow</li> <li>Kalimba Dream</li> <li>Velvet Pluck</li> <li>Glass Harp</li> <li>Marimba Haze</li> <li>Star Pluck</li> <li>Felt Pluck</li> <li>Woodland</li> <li>Shimmer Pluck</li> <li>Paper Lantern</li></ul></div>
-        <div class="patch-row"><h3>Keys<span class="count">12</span></h3><ul><li>PWM Keys</li> <li>Velvet Keys</li> <li>Glass Keys</li> <li>Warm Tines</li> <li>Hazy Keys</li> <li>Lo-fi Keys</li> <li>Celeste</li> <li>Soft Organ</li> <li>Midnight Organ</li> <li>Chapel Organ</li> <li>Dream Keys</li> <li>Moon Keys</li></ul></div>
-        <div class="patch-row"><h3>Bell<span class="count">8</span></h3><ul><li>Fairy Bells</li> <li>Glass Bells</li> <li>Temple Bell</li> <li>Crystal Bowl</li> <li>Moon Bell</li> <li>Starbells</li> <li>Tiny Bells</li> <li>Wind Chimes</li></ul></div>
-        <div class="patch-row"><h3>Lead<span class="count">8</span></h3><ul><li>Flute Spirit</li> <li>Ocarina</li> <li>Whistle</li> <li>Glide Lead</li> <li>Singing Saw</li> <li>Lullaby Lead</li> <li>Mellow Sync</li> <li>Soft Square</li></ul></div>
-        <div class="patch-row"><h3>Texture<span class="count">6</span></h3><ul><li>Whispering Wind</li> <li>Magic Swirl</li> <li>Underwater</li> <li>Spell Cast</li> <li>Wishing Well</li> <li>Haunted Music Box</li></ul></div>
-        <div class="patch-row"><h3>Bass<span class="count">12</span></h3><ul><li>Round Bass</li> <li>Velvet Bass</li> <li>Pluck Bass</li> <li>Soft Reese</li> <li>Thick Reese</li> <li>Dark Reese</li> <li>Ladder Bass</li> <li>Space Reese</li> <li>Growl Reese</li> <li>Tape Reese</li> <li>Deep Reese</li> <li>Burnt Reese</li></ul></div>
-        <div class="patch-row"><h3>Start fresh<span class="count">1</span></h3><ul><li>Init</li></ul></div>
       </div>
     </div>
   </section>
