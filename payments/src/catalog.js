@@ -1,8 +1,9 @@
-// The digital product for sale, exactly as the Stripe blueprint describes it: a one-time e-book at $10.00,
-// with a tax code that's eligible for Managed Payments (txcd_10103100: digital books).
+// What's for sale: LAPiZ itself, $10.00, one-time. The tax code is Stripe's "Downloadable Software - personal use"
+// (txcd_10202000), which is eligible for Managed Payments (docs.stripe.com/payments/managed-payments/eligibility).
 export const PRODUCT = {
-  name: 'Hamlet (e-book)',
-  taxCode: 'txcd_10103100',
+  name: 'LAPiZ',
+  description: 'A wavetable synth for FL Studio (VST3, 64-bit Windows), with automatic updates.',
+  taxCode: 'txcd_10202000',
   currency: 'usd',
   unitAmount: 1000, // in cents
 };
@@ -15,6 +16,7 @@ export async function createDigitalProduct(stripe, store) {
 
   const product = await stripe.products.create({
     name: PRODUCT.name,
+    description: PRODUCT.description,
     tax_code: PRODUCT.taxCode,
     default_price_data: {
       currency: PRODUCT.currency,
@@ -27,4 +29,10 @@ export async function createDigitalProduct(stripe, store) {
 
   store.saveProduct({ productId: product.id, priceId });
   return { productId: product.id, priceId, created: true };
+}
+
+// The price to sell. On a host that can't keep files (like Vercel), set STRIPE_PRICE_ID to the price that
+// `npm run create-product` printed; otherwise it comes from the store.
+export function currentPriceId(store) {
+  return process.env.STRIPE_PRICE_ID || store.getProduct()?.priceId || null;
 }
