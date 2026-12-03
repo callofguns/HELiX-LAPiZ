@@ -7,6 +7,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "create-product": "node scripts/create-product.js",
+    "update-price": "node scripts/update-price.js",
     "start": "node server.js",
     "test": "node --test"
   },

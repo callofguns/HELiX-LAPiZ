@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Stripe from 'stripe';
 import { createApp } from '../src/app.js';
-import { createDigitalProduct } from '../src/catalog.js';
+import { createDigitalProduct, updateProductPrice } from '../src/catalog.js';
 import { createCheckoutSession, DEFAULT_CANCEL_URL, DEFAULT_SUCCESS_URL, getPurchase } from '../src/checkout.js';
 import { JsonStore } from '../src/store.js';
 import { createStripeClient, STRIPE_API_VERSION } from '../src/stripeClient.js';
@@ -36,7 +36,7 @@ test('the Stripe client uses the Managed Payments preview API version', () => {
   assert.throws(() => createStripeClient(''), /STRIPE_SECRET_KEY/);
 });
 
-test('the product is created once: LAPiZ, downloadable software, $10', async () => {
+test('the product is created once: LAPiZ, downloadable software, $9.99', async () => {
   const stripe = fakeStripe();
   const store = freshStore();
   const first = await createDigitalProduct(stripe, store);
@@ -46,7 +46,7 @@ test('the product is created once: LAPiZ, downloadable software, $10', async () 
     name: 'LAPiZ',
     description: 'A wavetable synth for FL Studio (VST3, 64-bit Windows), with automatic updates.',
     tax_code: 'txcd_10202000',
-    default_price_data: { currency: 'usd', unit_amount: 1000 },
+    default_price_data: { currency: 'usd', unit_amount: 999 },
   }]);
   assert.deepEqual(first, { productId: 'prod_test', priceId: 'price_test', created: true });
   assert.equal(second.created, false, 'running it again reuses the product');
@@ -141,4 +141,29 @@ test('the thank-you page can ask the service from the website', async (t) => {
   const response = await fetch(`http://127.0.0.1:${server.address().port}/purchase/cs_test_paid`);
   assert.equal(response.headers.get('access-control-allow-origin'), 'https://callofguns.github.io');
   assert.equal((await response.json()).paid, true);
+});
+
+test('changing the price makes a new default price and switches the old one off', async () => {
+  const calls = [];
+  const prices = { price_old: { id: 'price_old', unit_amount: 1000, currency: 'usd' } };
+  const stripe = {
+    prices: {
+      retrieve: async (id) => prices[id],
+      create: async (params) => { calls.push(['create', params]); prices.price_new = { id: 'price_new', ...params }; return prices.price_new; },
+      update: async (id, params) => { calls.push(['update price', id, params]); return {}; },
+    },
+    products: { update: async (id, params) => { calls.push(['update product', id, params]); return {}; } },
+  };
+  const store = freshStore();
+  store.saveProduct({ productId: 'prod_test', priceId: 'price_old' });
+
+  const result = await updateProductPrice(stripe, store);
+  assert.deepEqual(calls, [
+    ['create', { product: 'prod_test', currency: 'usd', unit_amount: 999 }],
+    ['update product', 'prod_test', { default_price: 'price_new' }],
+    ['update price', 'price_old', { active: false }],
+  ]);
+  assert.equal(result.changed, true);
+  assert.equal(store.getProduct().priceId, 'price_new');
+  assert.equal((await updateProductPrice(stripe, store)).changed, false, 'running it again does nothing');
 });

@@ -11,7 +11,8 @@ secret key, so checkout needs this service running somewhere that can (any Node 
 
 | | |
 | --- | --- |
-| `npm run create-product` | Creates the product in Stripe, once: **LAPiZ**, $10.00, tax code `txcd_10202000` (Downloadable Software, personal use; eligible for Managed Payments). Its product and price IDs are saved in `data/store.json` and reused. |
+| `npm run create-product` | Creates the product in Stripe, once: **LAPiZ**, $9.99, tax code `txcd_10202000` (Downloadable Software, personal use; eligible for Managed Payments). Its product and price IDs are saved in `data/store.json` and reused. |
+| `npm run update-price` | Changes the price to the one in `src/catalog.js`: Stripe prices can't be edited, so it adds a new default price and switches the old one off. On Vercel, update `STRIPE_PRICE_ID` to the new ID it prints. |
 | `POST /create-checkout-session` | Starts a Stripe-hosted checkout for that price (`mode: payment`, `managed_payments[enabled]=true`) and sends the customer to it (a 303 redirect; ask for JSON to get `{ id, url }`). Each session is saved as an "open" order. |
 | `GET /purchase/:sessionId` | For the website's thank-you page: asks Stripe whether that checkout was paid, and only then returns the download link for the newest installer. |
 | `POST /webhook` | Receives `checkout.session.completed`, checks Stripe's signature, and marks the order paid, with the buyer's email, the total and the tax collected. |
