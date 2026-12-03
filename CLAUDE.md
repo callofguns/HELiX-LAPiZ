@@ -92,7 +92,7 @@ When the owner decides to release, make one small **release prep** pull request 
 the website changes for that release:
 
 - the version in the hero (`1.3`) and the setup file name in the install steps (`LAPiZ-1.3.0-setup.exe`);
-- the download page (`docs/download.html`): point "Download newest version" at the new installer and update its version, size and what's-new sentence; move the version it replaces to the top of "Older versions" with a one-sentence summary;
+- the download page (`docs/download.html`): update the version, size and what's-new sentence next to the Buy button (it always sells the newest version, so it needs no new link); move the version it replaces to the top of "Version history" with a one-sentence summary (no installer link: LAPiZ is sold, $9.99, through the payments service in `payments/`);
 - any text, screenshots or sections about what the release adds or changes.
 - the tab screenshots in `docs/images/`, redrawn from the release's code so they show what people
   will get. Build `LapizTests` and run, for each tab:

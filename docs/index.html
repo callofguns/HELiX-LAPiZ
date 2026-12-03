@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="LAPiZ: A free analog wavetable synth for FL Studio">
+<meta name="description" content="LAPiZ: An analog wavetable synth for FL Studio">
 <title>LAPiZ by HELiX</title>
 <link rel="canonical" href="https://callofguns.github.io/HELiX-LAPiZ/">
 <meta name="google-site-verification" content="FSqW1mV8hOLhyEY0nPnS3Ivs0PURl10Nhw4796QZUls" />
@@ -11,7 +11,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LAPiZ by HELiX">
 <meta property="og:title" content="LAPiZ by HELiX">
-<meta property="og:description" content="LAPiZ: A free analog wavetable synth for FL Studio">
+<meta property="og:description" content="LAPiZ: An analog wavetable synth for FL Studio">
 <meta property="og:url" content="https://callofguns.github.io/HELiX-LAPiZ/">
 <meta property="og:image" content="https://callofguns.github.io/HELiX-LAPiZ/images/simple.png">
 <meta property="og:image:alt" content="The LAPiZ synth plugin window">
@@ -24,13 +24,13 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "VST3 synthesizer plugin",
   "operatingSystem": "Windows",
-  "description": "LAPiZ: A free analog wavetable synth for FL Studio",
+  "description": "LAPiZ: An analog wavetable synth for FL Studio",
   "url": "https://callofguns.github.io/HELiX-LAPiZ/",
   "image": "https://callofguns.github.io/HELiX-LAPiZ/images/simple.png",
   "downloadUrl": "https://callofguns.github.io/HELiX-LAPiZ/download.html",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "author": { "@type": "Organization", "name": "HELiX" },
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  "offers": { "@type": "Offer", "price": "9.99", "priceCurrency": "USD" }
 }
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -123,6 +123,8 @@ section { padding-block: clamp(48px, 8vw, 88px); border-top: 1px solid var(--vei
 :root[data-theme="light"] .button { color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
 .quiet-link { color: var(--calcite); font-weight: 600; }
+form.buy { margin: 0; display: inline; }
+button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 
 .scope { display: grid; gap: 16px; }
 .scope canvas {
@@ -228,10 +230,10 @@ footer .wrap { display: grid; gap: 8px; }
     <div class="hero-grid">
       <div>
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
-        <p class="tagline">A free wavetable synth for FL Studio that tells you what every knob does</p>
-        <p class="facts">VST3 for Windows. Open source under the AGPLv3. Version 1.8, and it keeps itself up to date.</p>
+        <p class="tagline">A wavetable synth for FL Studio that tells you what every knob does</p>
+        <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.8. Open source under the AGPLv3.</p>
         <div class="actions">
-          <a class="button" href="download.html" data-goatcounter-click="download-hero" data-goatcounter-title="Download button (top)">Download LAPiZ</a>
+          <form class="buy" method="post" action="https://lapiz-payments.vercel.app/create-checkout-session"><button class="button" type="submit" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ &ndash; $9.99</button></form>
           <a class="quiet-link" href="#install">How to install</a>
         </div>
       </div>
@@ -382,7 +384,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="lede">LAPiZ runs on 64-bit Windows in FL Studio or any other music software that loads VST3 plugins.</p>
       </div>
       <ol class="steps">
-        <li><p>Download <b>LAPiZ-1.8.0-setup.exe</b> from the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>.</p></li>
+        <li><p>Buy LAPiZ ($9.99) on the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>. Right after paying, you can download <b>LAPiZ-1.8.0-setup.exe</b>.</p></li>
         <li><p>Run it. Windows may warn that the app is from an unknown publisher, because LAPiZ isn't code-signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</p></li>
         <li><p>In FL Studio, open <b>Options &gt; Manage plugins</b> and click <b>Find installed plugins</b>.</p></li>
         <li><p>Find LAPiZ in the list (made by HELiX) and click its star. It now shows up in the plugin browser and the Channel Rack's + menu.</p></li>
@@ -395,7 +397,7 @@ footer .wrap { display: grid; gap: 8px; }
 
 <footer>
   <div class="wrap">
-    <p>LAPiZ is made by Dhruv under the HELiX name. It is free software: you can use it, study it, change it and share it under the GNU Affero General Public License, version 3.</p>
+    <p>LAPiZ is made by Dhruv under the HELiX name. It is open source: you can use it, study it, change it and share it under the GNU Affero General Public License, version 3.</p>
     <p><a href="https://github.com/callofguns/HELiX-LAPiZ" data-goatcounter-click="source-code" data-goatcounter-title="Source code link">Source code on GitHub</a></p>
     <p>Visits to this page are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
     <p>Built with JUCE. VST is a registered trademark of Steinberg Media Technologies GmbH.</p>

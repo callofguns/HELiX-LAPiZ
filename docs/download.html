@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Download the newest version of LAPiZ, a free analog wavetable synth for FL Studio, or pick an older version.">
-<title>Download LAPiZ | LAPiZ by HELiX</title>
+<meta name="description" content="Get LAPiZ, an analog wavetable synth for FL Studio: $9.99 once, with every update included.">
+<title>Get LAPiZ | LAPiZ by HELiX</title>
 <link rel="canonical" href="https://callofguns.github.io/HELiX-LAPiZ/download.html">
 <meta name="theme-color" content="#0f1d4a">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LAPiZ by HELiX">
-<meta property="og:title" content="Download LAPiZ">
-<meta property="og:description" content="Download the newest version of LAPiZ, a free analog wavetable synth for FL Studio, or pick an older version.">
+<meta property="og:title" content="Get LAPiZ">
+<meta property="og:description" content="Get LAPiZ, an analog wavetable synth for FL Studio: $9.99 once, with every update included.">
 <meta property="og:url" content="https://callofguns.github.io/HELiX-LAPiZ/download.html">
 <meta property="og:image" content="https://callofguns.github.io/HELiX-LAPiZ/images/simple.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -75,6 +75,8 @@ header { padding-block: clamp(32px, 6vw, 64px) clamp(32px, 5vw, 48px); }
 .newest { border-top: 1px solid var(--vein); padding-block: clamp(32px, 5vw, 48px); }
 .newest .wrap { display: grid; gap: 16px; justify-items: start; }
 .newest .whats-new { color: var(--mist); }
+form.buy { margin: 0; }
+button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 .button { display: inline-block; background: var(--pyrite); color: var(--stone-deep); font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 999px; }
 :root[data-theme="light"] .button { color: #fff; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
@@ -101,17 +103,17 @@ footer .wrap { display: grid; gap: 8px; }
 <header>
   <div class="wrap">
     <a class="brand" href="./">&larr; LAPiZ by HELiX</a>
-    <h1>Download LAPiZ</h1>
-    <p class="lede">Free, for 64-bit Windows. Works in FL Studio and any other music software that loads VST3 plugins.</p>
+    <h1>Get LAPiZ</h1>
+    <p class="lede">$9.99 once, for 64-bit Windows, with every update included. Works in FL Studio and any other music software that loads VST3 plugins.</p>
   </div>
 </header>
 
 <main>
   <section class="newest">
     <div class="wrap">
-      <!-- Release prep: point this button at the new installer, and update the version, size and sentence. -->
-      <a class="button" href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.8/LAPiZ-1.8.0-setup.exe" data-goatcounter-click="download-newest" data-goatcounter-title="Download newest version">Download newest version</a>
-      <p class="small">Version 1.8 &middot; Windows installer &middot; 8 MB</p>
+      <!-- Release prep: update the version, size and sentence. The Buy button always gets the newest version. -->
+      <form class="buy" method="post" action="https://lapiz-payments.vercel.app/create-checkout-session"><button class="button" type="submit" data-goatcounter-click="buy-newest" data-goatcounter-title="Buy button (download page)">Buy LAPiZ &ndash; $9.99</button></form>
+      <p class="small">Version 1.8 &middot; Windows installer &middot; 8 MB &middot; Secure checkout by Stripe, with tax worked out for where you live</p>
       <p class="whats-new"><b>What's new:</b> a new look that opens on a sound library, with quick controls and the full synth one click away.</p>
       <p class="warning">Windows may warn that the installer is from an unknown publisher, because LAPiZ isn't code-signed yet: click <b>More info</b>, then <b>Run anyway</b>. <a href="./#install">Install steps</a></p>
     </div>
@@ -119,73 +121,74 @@ footer .wrap { display: grid; gap: 8px; }
 
   <section class="older" aria-labelledby="older-heading">
     <div class="wrap">
-      <h2 id="older-heading">Older versions</h2>
+      <h2 id="older-heading">Version history</h2>
+      <p class="small">Buying LAPiZ always gets you the newest version, and it keeps itself up to date from then on.</p>
       <!-- Release prep: add the version that was just replaced to the top of this list. -->
       <ul class="versions">
       <li class="version">
         <h3>1.7</h3>
         <p>Eight thick reese basses, a sub oscillator, and Glide and Mono for slides.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.7/LAPiZ-1.7.0-setup.exe" data-goatcounter-click="download-v1.7" data-goatcounter-title="Download 1.7" aria-label="Download LAPiZ 1.7">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.7" aria-label="Release notes for 1.7">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.7" aria-label="Release notes for 1.7">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.6</h3>
         <p>A Tape effect, ten warm pads and a Half Time switch.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.6/LAPiZ-1.6.0-setup.exe" data-goatcounter-click="download-v1.6" data-goatcounter-title="Download 1.6" aria-label="Download LAPiZ 1.6">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.6" aria-label="Release notes for 1.6">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.6" aria-label="Release notes for 1.6">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.5</h3>
         <p>A pitch wheel and a mod wheel, on your MIDI keyboard and on LAPiZ's own piano.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.5/LAPiZ-1.5.0-setup.exe" data-goatcounter-click="download-v1.5" data-goatcounter-title="Download 1.5" aria-label="Download LAPiZ 1.5">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.5" aria-label="Release notes for 1.5">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.5" aria-label="Release notes for 1.5">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.4.1</h3>
         <p>Cleaner icons, easier keyboard and screen-reader use, and a more readable Daylight look.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.4.1/LAPiZ-1.4.1-setup.exe" data-goatcounter-click="download-v1.4.1" data-goatcounter-title="Download 1.4.1" aria-label="Download LAPiZ 1.4.1">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.4.1" aria-label="Release notes for 1.4.1">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.4.1" aria-label="Release notes for 1.4.1">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.4</h3>
         <p>Resizable window, favorite presets, and a Surprise me button that makes new sounds.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.4/LAPiZ-1.4.0-setup.exe" data-goatcounter-click="download-v1.4" data-goatcounter-title="Download 1.4" aria-label="Download LAPiZ 1.4">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.4" aria-label="Release notes for 1.4">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.4" aria-label="Release notes for 1.4">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.3</h3>
         <p>An on-screen piano, a cleaner font, and easier-to-read colors in the Daylight look.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.3/LAPiZ-1.3.0-setup.exe" data-goatcounter-click="download-v1.3" data-goatcounter-title="Download 1.3" aria-label="Download LAPiZ 1.3">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.3" aria-label="Release notes for 1.3">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.3" aria-label="Release notes for 1.3">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.2.1</h3>
         <p>Easier-to-read teal and pink in the Daylight look.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.2.1/LAPiZ-1.2.1-setup.exe" data-goatcounter-click="download-v1.2.1" data-goatcounter-title="Download 1.2.1" aria-label="Download LAPiZ 1.2.1">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2.1" aria-label="Release notes for 1.2.1">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2.1" aria-label="Release notes for 1.2.1">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.2</h3>
         <p>Automatic updates: LAPiZ now keeps itself up to date.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.2/LAPiZ-1.2.0-setup.exe" data-goatcounter-click="download-v1.2" data-goatcounter-title="Download 1.2" aria-label="Download LAPiZ 1.2">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2" aria-label="Release notes for 1.2">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.2" aria-label="Release notes for 1.2">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.1</h3>
         <p>The Analog knob for warm, slightly drifting sound, with all 102 presets tuned to use it.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.1/LAPiZ-1.1.0-setup.exe" data-goatcounter-click="download-v1.1" data-goatcounter-title="Download 1.1" aria-label="Download LAPiZ 1.1">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.1" aria-label="Release notes for 1.1">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.1" aria-label="Release notes for 1.1">Release notes</a></p>
       </li>
       <li class="version">
         <h3>1.0</h3>
         <p>The first full release, with 102 soft, magical presets.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v1.0/LAPiZ-1.0.0-setup.exe" data-goatcounter-click="download-v1.0" data-goatcounter-title="Download 1.0" aria-label="Download LAPiZ 1.0">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.0" aria-label="Release notes for 1.0">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v1.0" aria-label="Release notes for 1.0">Release notes</a></p>
       </li>
       <li class="version">
         <h3>0.9.0 beta</h3>
         <p>The first downloadable beta, with Thickness, effects and 14 presets.</p>
-        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/download/v0.9.0-beta/LAPiZ-0.9.0-beta-setup.exe" data-goatcounter-click="download-v0.9.0-beta" data-goatcounter-title="Download 0.9.0 beta" aria-label="Download LAPiZ 0.9.0 beta">Download</a> <a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v0.9.0-beta" aria-label="Release notes for 0.9.0 beta">Release notes</a></p>
+        <p class="links"><a href="https://github.com/callofguns/HELiX-LAPiZ/releases/tag/v0.9.0-beta" aria-label="Release notes for 0.9.0 beta">Release notes</a></p>
       </li>
       </ul>
-      <p class="small updates-note">Already have LAPiZ 1.2 or later? It updates itself, so there's nothing to download.</p>
+      <p class="small updates-note">Already have LAPiZ 1.2 or later? It updates itself, so there's nothing to buy again.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>LAPiZ is made by Dhruv under the HELiX name. It is free software under the GNU Affero General Public License, version 3.</p>
+    <p>LAPiZ is made by Dhruv under the HELiX name. It is open source, under the GNU Affero General Public License, version 3.</p>
     <p><a href="https://github.com/callofguns/HELiX-LAPiZ">Source code on GitHub</a></p>
     <p>Visits to this page are counted with <a href="https://www.goatcounter.com">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
   </div>
