@@ -124,8 +124,9 @@ section { padding-block: clamp(48px, 8vw, 88px); border-top: 1px solid var(--vei
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .button { color: #fff; } }
 .quiet-link { color: var(--calcite); font-weight: 600; }
 .patches-title { margin: 40px 0 16px; }
-form.buy { margin: 0; display: inline; }
-button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.get .wrap { display: grid; gap: 16px; justify-items: center; text-align: center; }
+.get h2 { margin: 0; }
+.get .lede { margin: 0; }
 
 .scope { display: grid; gap: 16px; }
 .scope canvas {
@@ -235,7 +236,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="facts">Roll the die and LAPiZ makes a brand-new sound, every time. Plain-English controls tell you what every knob does.</p>
         <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.8. Open source under the AGPLv3.</p>
         <div class="actions">
-          <form class="buy" method="post" action="https://lapiz-payments.vercel.app/create-checkout-session"><button class="button" type="submit" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ &ndash; $9.99</button></form>
+          <a class="button" href="download.html" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ</a>
           <a class="quiet-link" href="#install">How to install</a>
         </div>
       </div>
@@ -395,6 +396,14 @@ footer .wrap { display: grid; gap: 8px; }
       </ol>
       <p class="note">That's the only time you need to install it. New versions arrive by themselves.</p>
       <p class="note">Prefer to build it yourself? The README on GitHub has the steps. You need Visual Studio Build Tools and CMake.</p>
+    </div>
+  </section>
+
+  <section class="get">
+    <div class="wrap">
+      <h2>Get LAPiZ</h2>
+      <p class="lede">Endless sounds, one click away. $9.99 once, with every update included.</p>
+      <a class="button" href="download.html" data-goatcounter-click="buy-bottom" data-goatcounter-title="Buy button (bottom)">Buy LAPiZ</a>
     </div>
   </section>
 </main>
