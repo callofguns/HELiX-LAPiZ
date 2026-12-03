@@ -628,15 +628,80 @@ void LapizAudioProcessor::loadFactoryPreset (int index)
     applySound (preset.name, preset.table, settings);
 }
 
-void LapizAudioProcessor::loadSurprise (juce::Random& random)
+void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kind)
 {
-    const auto sound = Surprise::make (random);
+    const auto sound = Surprise::make (random, kind);
     applySound (sound.name, sound.table, sound.settings);
+
+    // A new roll goes on the end of the list, so going back never loses one.
+    rolls.push_back ({ sound.name, createStateXml() });
+    if ((int) rolls.size() > maxRolls)
+        rolls.erase (rolls.begin());
+    rollPosition = (int) rolls.size() - 1;
+    sendChangeMessage(); // the history buttons follow
+}
+
+bool LapizAudioProcessor::isOnRoll() const
+{
+    if (rollPosition < 0 || rollPosition >= (int) rolls.size())
+        return false;
+    const juce::ScopedLock lock (tableLock);
+    return presetFile == juce::File() && presetName == rolls[(size_t) rollPosition].name;
+}
+
+bool LapizAudioProcessor::canGoBackToRoll() const
+{
+    return isOnRoll() ? rollPosition > 0 : rollPosition >= 0;
+}
+
+bool LapizAudioProcessor::canGoForwardToRoll() const
+{
+    return isOnRoll() && rollPosition < (int) rolls.size() - 1;
+}
+
+void LapizAudioProcessor::backToRoll()
+{
+    if (canGoBackToRoll())
+        goToRoll (isOnRoll() ? rollPosition - 1 : rollPosition);
+}
+
+void LapizAudioProcessor::forwardToRoll()
+{
+    if (canGoForwardToRoll())
+        goToRoll (rollPosition + 1);
+}
+
+void LapizAudioProcessor::rememberRollChanges()
+{
+    if (isOnRoll())
+        rolls[(size_t) rollPosition].state = createStateXml();
+}
+
+void LapizAudioProcessor::goToRoll (int index)
+{
+    rememberRollChanges();
+    rollPosition = index;
+    const auto& roll = rolls[(size_t) index];
+    applyStateXml (*roll.state); // the stored state has the roll's name and no file, so it counts as that roll again
+}
+
+juce::File LapizAudioProcessor::keepRoll()
+{
+    if (! isOnRoll())
+        return {};
+    const auto folder = presetFolder();
+    const auto name = juce::File::createLegalFileName (getPresetName());
+    auto file = folder.getChildFile (name + presetExtension);
+    for (int n = 2; file.exists(); ++n)
+        file = folder.getChildFile (name + " " + juce::String (n) + presetExtension);
+    return savePresetFile (file) ? file : juce::File();
 }
 
 void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable,
                                       const std::vector<std::pair<juce::String, float>>& settings)
 {
+    rememberRollChanges();
+
     // Every control goes back to its default first, so nothing is left over from the last sound.
     for (auto* param : getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
@@ -657,6 +722,8 @@ void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable
 bool LapizAudioProcessor::loadPresetFile (const juce::File& file)
 {
     auto xml = juce::XmlDocument::parse (file);
+    if (xml != nullptr)
+        rememberRollChanges();
     if (xml == nullptr || ! applyStateXml (*xml))
         return false;
 
@@ -671,6 +738,7 @@ bool LapizAudioProcessor::loadPresetFile (const juce::File& file)
 
 bool LapizAudioProcessor::savePresetFile (const juce::File& file)
 {
+    rememberRollChanges();
     {
         const juce::ScopedLock lock (tableLock);
         presetName = file.getFileNameWithoutExtension();

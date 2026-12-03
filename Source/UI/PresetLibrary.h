@@ -244,7 +244,9 @@ private:
         {
             Settings::addRecent (key);
             lastRecent = key;
-            if (category == recent)
+            // A sound you just saved (or kept from a roll) joins the list right away.
+            const bool listed = std::any_of (items.begin(), items.end(), [&key] (const Item& i) { return i.key() == key; });
+            if (category == recent || (! listed && (category == all || category == mine)))
                 rebuild();
         }
         showCurrent();

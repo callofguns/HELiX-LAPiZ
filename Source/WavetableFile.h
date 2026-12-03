@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "Wavetable.h"
 
@@ -35,7 +36,7 @@ namespace WavetableFile
             return {};
 
         constexpr int size = Wavetable::tableSize;
-        const auto length = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) size * Wavetable::maxFrames);
+        const auto length = (int) std::min<juce::int64> ((juce::int64) reader->lengthInSamples, (juce::int64) size * Wavetable::maxFrames);
         juce::AudioBuffer<float> buffer (1, length);
         reader->read (&buffer, 0, length, 0, true, false);
         const float* samples = buffer.getReadPointer (0);

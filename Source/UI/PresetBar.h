@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Favorites.h"
 #include "Icons.h"
 #include "Settings.h"
 #include "Theme.h"
@@ -9,7 +10,7 @@
 
 // Shows which preset (whole sound) is loaded. Click the name for the full list, use the arrows
 // to step through the built-in presets and your saved ones, star a preset to add it to your
-// favorites, roll the die for a surprise sound, or Save to keep the current sound.
+// favorites (a roll of the die is saved first), roll the die for a brand-new sound, or Save to keep the current sound.
 class PresetBar : public juce::Component, private juce::ChangeListener
 {
 public:
@@ -24,7 +25,8 @@ public:
         nameButton.onClick     = [this] { showList(); };
         saveButton.onClick     = [this] { save(); };
         favoriteButton.onClick = [this] { toggleFavorite(); };
-        surpriseButton.onClick = [this] { processor.loadSurprise(); };
+        surpriseButton.onClick = [this] { processor.loadSurprise ((Surprise::Kind) Settings::loadRollKind()); };
+        surpriseButton.setAccent (true); // the die is LAPiZ's main idea, so it's in color
 
         processor.addChangeListener (this);
         refresh();
@@ -100,19 +102,7 @@ private:
                                                     "LAPiZ couldn't read " + e.file.getFullPathName());
     }
 
-    // How the current preset is remembered among your favorites; empty if it can't be starred
-    // (a surprise sound that hasn't been saved yet).
-    juce::String currentKey() const
-    {
-        const auto file = processor.getPresetFile();
-        if (file != juce::File())
-            return "file:" + file.getFullPathName();
-        const auto name = processor.getPresetName();
-        for (auto& preset : FactoryPresets::list())
-            if (name == preset.name)
-                return juce::String ("factory:") + preset.name;
-        return {};
-    }
+    juce::String currentKey() const { return Favorites::currentKey (processor); }
 
     // Your favorites that still exist, in the order you starred them.
     static std::vector<std::pair<juce::String, Entry>> favoriteEntries()
@@ -139,15 +129,8 @@ private:
 
     void toggleFavorite()
     {
-        const auto key = currentKey();
-        if (key.isEmpty())
+        if (! Favorites::toggle (processor))
             return;
-        auto favorites = Settings::loadFavorites();
-        if (favorites.contains (key))
-            favorites.removeString (key);
-        else
-            favorites.add (key);
-        Settings::saveFavorites (favorites);
         refresh();
         if (onFavoritesChanged)
             onFavoritesChanged();
@@ -291,9 +274,8 @@ private:
     void refresh()
     {
         nameButton.setButtonText (processor.getPresetName());
-        const auto key = currentKey();
-        favoriteButton.setEnabled (key.isNotEmpty());
-        favoriteButton.setToggleState (key.isNotEmpty() && Settings::loadFavorites().contains (key), juce::dontSendNotification);
+        favoriteButton.setEnabled (Favorites::canStar (processor));
+        favoriteButton.setToggleState (Favorites::isStarred (processor), juce::dontSendNotification);
     }
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }

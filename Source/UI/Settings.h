@@ -155,6 +155,20 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // What kind of sound the die makes: an index into Surprise::kindNames (0 is Anything).
+    inline int loadRollKind()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 5, file.getIntValue ("rollKind", 0));
+    }
+
+    inline void saveRollKind (int kind)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("rollKind", kind);
+        file.saveIfNeeded();
+    }
+
     // Starred presets, so they're easy to find. A built-in preset is stored as "factory:<name>",
     // one of yours as "file:<full path>".
     inline juce::StringArray loadFavorites()

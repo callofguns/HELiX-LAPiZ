@@ -6,11 +6,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../PluginProcessor.h"
 #include "Panel.h"
+#include "RollBar.h"
 #include "Theme.h"
 #include "WaveformView.h"
 
 // The Play page: the sound you've picked, big, with the few controls you reach for most.
-//   Top: the wavetable you hear, with Attack on the left and Release on the right.
+//   Top: the big Roll button (the die: a brand-new sound every click), then the wavetable you hear, with
+//   Attack on the left and Release on the right.
 //   Bottom, a row of cards: Wave Shape, Half Time, Movement (the LFO), Filter, Reverb and Tape.
 // Everything here is the same control as in Edit (moving one moves the other). The preset library sits to the
 // left of it, in the editor.
@@ -24,6 +26,8 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized() override;
+
+    RollBar& getRollBar() { return rollBar; }
 
     // An on/off switch drawn as a power symbol, in its card's colour when on.
     class PowerButton : public juce::Button
@@ -51,6 +55,7 @@ private:
 
     LapizAudioProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
+    RollBar rollBar;
     WaveformView wave;
     juce::Slider attack, release;
 

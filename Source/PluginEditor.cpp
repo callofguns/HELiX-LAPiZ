@@ -55,9 +55,9 @@ LapizView::LapizView (LapizAudioProcessor& p)
     registerHelp (presetBar.getNextButton(), "Next preset.");
     registerHelp (presetBar.getSaveButton(), "Save: keeps the current sound as a preset in Documents\\LAPiZ\\Presets, so you can load it in any project.");
     registerHelp (presetBar.getFavoriteButton(), "Favorite: star the current sound to put it at the top of the preset list. "
-                                                 "Click again to take it off. (A surprise sound can be starred once you've saved it.)");
-    registerHelp (presetBar.getSurpriseButton(), "Surprise me: makes a brand-new sound at random, always a musical one. "
-                                                 "Keep clicking until you hear one you like, then Save it.");
+                                                 "Click again to take it off. Starring a roll of the die saves it into your presets first.");
+    registerHelp (presetBar.getSurpriseButton(), "Roll a new sound: the die makes a brand-new sound at random, always a musical one. "
+                                                 "Keep rolling until you hear one you like, then star it to keep it.");
 
     settingsButton.onClick = [this] { showSettingsMenu(); };
     addAndMakeVisible (settingsButton);
@@ -77,8 +77,9 @@ LapizView::LapizView (LapizAudioProcessor& p)
                                                      : i == PresetLibrary::mine ? "Mine: the presets you saved (Documents\\LAPiZ\\Presets)."
                                                      : "Show only this kind of sound. All shows every one.");
     registerHelp (library.getList(), "Click a sound to play it. Click its star to add it to your favorites, or take it off.");
-    library.onFavoritesChanged = [this] { presetBar.refreshStar(); };
-    presetBar.onFavoritesChanged = [this] { library.refreshFavorites(); };
+    library.onFavoritesChanged = [this] { presetBar.refreshStar(); playPage.getRollBar().refresh(); };
+    presetBar.onFavoritesChanged = [this] { library.refreshFavorites(); playPage.getRollBar().refresh(); };
+    playPage.getRollBar().onFavoritesChanged = [this] { library.refreshFavorites(); presetBar.refreshStar(); };
 
     addAndMakeVisible (bendWheel);
     addAndMakeVisible (modWheel);

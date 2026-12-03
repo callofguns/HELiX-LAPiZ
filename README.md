@@ -1,6 +1,8 @@
 # LAPiZ
 
-A wavetable synth by HELiX for FL Studio (VST3, Windows), built to be powerful but easy for beginners:
+An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 120 built-in sounds are
+there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
 - **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
@@ -13,8 +15,12 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Sub** (Advanced tab): a pure sine one octave below each note, in the middle, for weight under basses.
 - **Glide and Mono** (Advanced tab): Glide makes notes slide into each other (in Poly, each new note slides in from the last; in Mono, notes slide when keys overlap, and back when you let go). Mono plays one note at a time, like a classic bass synth.
 - **Pitch wheel and mod wheel**: the wheels on your MIDI keyboard work, and so do the two wheels beside the piano. The pitch wheel bends notes (by 1, 2, 5, 7 or 12 semitones; the settings menu picks how far) and springs back to the middle. The mod wheel adds vibrato, opens the filter (turn Brightness down first) or moves the wave, as chosen in the settings menu. These two choices are yours, so changing sounds doesn't change them.
+- **Roll a new sound** (the big button at the top of Play, and the die in the header): every roll makes a brand-new,
+  musical sound from scratch, so there are endless presets. Pick what to roll (Anything, Pads, Plucks, Keys, Bells or
+  Leads), use the arrows to go back to an earlier roll (your changes to it are kept), and click the star to keep a roll:
+  it's saved into your presets and starred in one click.
 - **Presets**: 120 built-in sounds, soft and magical, mostly pads and arps (including ten warm, tape-style pads), plus thick reese basses; save or load your own (Documents\LAPiZ\Presets).
-  Star the ones you like to find them at the top of the list, or roll the die for **Surprise me**: a brand-new random sound, always a musical one.
+  Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 
 ## Installing

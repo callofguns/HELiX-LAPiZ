@@ -7,6 +7,7 @@
 #include "LapizVoice.h"
 #include "Wheels.h"
 #include "LapizSynth.h"
+#include "Surprise.h"
 
 // Which wavetable is loaded, and where it came from.
 struct TableChoice
@@ -77,8 +78,22 @@ public:
     juce::String getPresetName() const;
     juce::File getPresetFile() const;                // empty for a built-in preset
     void loadFactoryPreset (int index);              // index into FactoryPresets::list()
-    void loadSurprise (juce::Random& random);        // "Surprise me": a new random but musical sound (Surprise.h)
-    void loadSurprise() { loadSurprise (surpriseRandom); }
+    void loadSurprise (juce::Random& random, Surprise::Kind kind = Surprise::Kind::anything); // "Surprise me": a new random but musical sound (Surprise.h)
+    void loadSurprise (Surprise::Kind kind = Surprise::Kind::anything) { loadSurprise (surpriseRandom, kind); }
+
+    // Your rolls of the die, oldest first, so you can go back to one you liked. Changes you make to a roll
+    // are kept with it. Not saved with the project: it starts empty each time LAPiZ opens.
+    bool isOnRoll() const;                           // the sound playing is a roll you haven't saved
+    bool canGoBackToRoll() const;
+    bool canGoForwardToRoll() const;
+    void backToRoll();                               // the roll before this one (or the last roll, after loading a preset)
+    void forwardToRoll();
+    int getRollNumber() const { return rollPosition + 1; } // which roll this is, from 1; 0 before the first
+    int getRollCount() const { return (int) rolls.size(); }
+
+    // Saves the roll that's playing into your presets folder under its own name (adding a number if that's
+    // taken), so it can be starred. Returns the file, or an empty one if it couldn't be written.
+    juce::File keepRoll();
     bool loadPresetFile (const juce::File& file);    // false if the file couldn't be read
     bool savePresetFile (const juce::File& file);    // false if the file couldn't be written
 
@@ -134,6 +149,17 @@ private:
     const Wavetable* blockTable = nullptr; // what the voices play during the current block
 
     juce::Random surpriseRandom; // seeded from the clock, so every click is different
+
+    struct Roll
+    {
+        juce::String name;
+        std::unique_ptr<juce::XmlElement> state; // the whole sound, as it was when you last left it
+    };
+    std::vector<Roll> rolls;
+    int rollPosition = -1; // the roll you're on, or were on last
+    static constexpr int maxRolls = 100;
+    void rememberRollChanges(); // before leaving a roll: keeps your changes to it
+    void goToRoll (int index);
 
     Lfo::Clock lfoClock;
     double lfoCycles = 0.0; // the shared LFO's position, in cycles
