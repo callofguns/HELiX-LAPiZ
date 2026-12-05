@@ -38,11 +38,11 @@ namespace
 
 AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar registerHelp)
     : filterEnvView (processor.getState(), "fenv", Theme::Module::tone, "fenvAmount"),
-      fenvAttack (processor.getState(), "fenvAttack", "Rise", "Attack", Theme::Module::tone, Format::seconds),
-      fenvDecay (processor.getState(), "fenvDecay", "Drop", "Decay", Theme::Module::tone, Format::seconds),
-      fenvSustain (processor.getState(), "fenvSustain", "Hold Level", "Sustain", Theme::Module::tone, Format::percent),
-      fenvRelease (processor.getState(), "fenvRelease", "Return", "Release", Theme::Module::tone, Format::seconds),
-      fenvAmount (processor.getState(), "fenvAmount", "Sweep", "Env Amount", Theme::Module::tone, Format::signedPercent),
+      fenvAttack (processor.getState(), "fenvAttack", "Attack", "Rise", Theme::Module::tone, Format::seconds),
+      fenvDecay (processor.getState(), "fenvDecay", "Decay", "Drop", Theme::Module::tone, Format::seconds),
+      fenvSustain (processor.getState(), "fenvSustain", "Sustain", "Hold level", Theme::Module::tone, Format::percent),
+      fenvRelease (processor.getState(), "fenvRelease", "Release", "Return", Theme::Module::tone, Format::seconds),
+      fenvAmount (processor.getState(), "fenvAmount", "Amount", "Sweep", Theme::Module::tone, Format::signedPercent),
       unisonVoices (processor.getState(), "unisonVoices", "Copies", "Unison", Theme::Module::sound, copiesText),
       unisonDetune (processor.getState(), "unisonDetune", "Detune", "Unison Detune", Theme::Module::sound, detuneText),
       unisonWidth (processor.getState(), "unisonWidth", "Width", "Stereo Spread", Theme::Module::sound, Format::percent),
@@ -51,7 +51,7 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
       lfoView (processor.getState(), processor.getLive().lfoCycles),
       rate (processor.getState(), "lfoRate", "Speed", "LFO Rate", Theme::Module::motion, lfoRateText),
       division (processor.getState(), "lfoDivision", "Speed", "LFO Sync Rate", Theme::Module::motion, divisionText),
-      amount (processor.getState(), "lfoAmount", "Wobble", "LFO Amount", Theme::Module::motion, Format::percent)
+      amount (processor.getState(), "lfoAmount", "Depth", "LFO Amount", Theme::Module::motion, Format::percent)
 {
     auto& state = processor.getState();
 
@@ -69,15 +69,15 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
     };
 
     // ---- Filter envelope ----
-    registerHelp (filterEnvView, "This shows how the Brightness moves on every note: up when Sweep is above zero, "
+    registerHelp (filterEnvView, "This shows how the Brightness moves on every note: up when Amount is above zero, "
                                  "down (drawn upside down) when it is below zero.");
-    helpForKnob (fenvAttack, "Rise (Attack): how long the filter takes to sweep to its furthest point after you press a key. "
+    helpForKnob (fenvAttack, "Attack (rise): how long the filter takes to sweep to its furthest point after you press a key. "
                              "Short gives a snappy pluck, long a slow opening. Double-click to reset.");
-    helpForKnob (fenvDecay, "Drop (Decay): how long it takes to come back from the furthest point to the Hold Level. Double-click to reset.");
-    helpForKnob (fenvSustain, "Hold Level (Sustain): how far along the sweep the filter stays while you hold the key. "
+    helpForKnob (fenvDecay, "Decay (drop): how long it takes to come back from the furthest point to the Sustain level. Double-click to reset.");
+    helpForKnob (fenvSustain, "Sustain (hold level): how far along the sweep the filter stays while you hold the key. "
                               "0 % returns all the way to the Brightness knob. Double-click to reset.");
-    helpForKnob (fenvRelease, "Return (Release): how long the filter takes to go back to the Brightness knob after you let go. Double-click to reset.");
-    helpForKnob (fenvAmount, "Sweep (Filter Envelope Amount): how far each note moves the Brightness. Turn right to open it "
+    helpForKnob (fenvRelease, "Release (return): how long the filter takes to go back to the Brightness knob after you let go. Double-click to reset.");
+    helpForKnob (fenvAmount, "Amount (filter envelope sweep): how far each note moves the Brightness. Turn right to open it "
                              "(brighter), left to close it (darker). In the middle it does nothing. Double-click to reset.");
 
     // ---- Unison ----
@@ -182,12 +182,12 @@ AdvancedPage::AdvancedPage (LapizAudioProcessor& processor, HelpRegistrar regist
                                  "so every note moves the same way. When off, it keeps running and notes join in wherever it is.");
 
     registerHelp (lfoView, "The LFO's shape. The dot shows where it is right now. The faint line is the full shape; "
-                           "the bright one is how much of it you hear, set by Wobble.");
+                           "the bright one is how much of it you hear, set by Depth.");
     helpForKnob (rate, "Speed (LFO Rate): how many times per second the movement repeats. Double-click to reset.");
     helpForKnob (division, "Speed (LFO Sync Rate): how long one movement lasts, in note lengths. 1/1 is a whole bar, "
                            "1/4 is one beat. D = dotted (1.5x longer), T = triplet (shorter). Double-click to reset.");
-    helpForKnob (amount, "Wobble (LFO Amount): how strongly the LFO moves the control picked under 'Moves'. "
-                         "0 % turns it off. This is the same knob as Wobble on the Simple page. Double-click to reset.");
+    helpForKnob (amount, "Depth (LFO Amount): how strongly the LFO moves the control picked under 'Moves'. "
+                         "0 % turns it off. This is the same knob as Movement on the Main tab and Depth on the Play page. Double-click to reset.");
 }
 
 void AdvancedPage::showSpeedKnob (bool tempoSync)
@@ -203,7 +203,7 @@ void AdvancedPage::paint (juce::Graphics& g)
     Panel::draw (g, envPanel, Theme::Module::tone, {}, "Brightness over time", "Filter envelope: sweeps the Brightness on every note");
     Panel::draw (g, unisonPanel, Theme::Module::sound, {}, "Thickness", "Unison: stacked, detuned copies");
     Panel::draw (g, glidePanel, Theme::Module::sound, {}, "Sub & Glide", "Weight and slides");
-    Panel::draw (g, lfoPanel, Theme::Module::motion, {}, "Wobble", "LFO: a repeating movement for one control");
+    Panel::draw (g, lfoPanel, Theme::Module::motion, {}, "Movement", "LFO: a repeating movement for one control");
 
     g.setColour (p.soft);
     g.setFont (Theme::regular (13.0f));

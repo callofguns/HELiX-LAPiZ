@@ -1109,7 +1109,8 @@ int main (int argc, char** argv)
                 for (auto& [id, value] : sound.settings)
                     if (id == "attack")
                         attack = value;
-                kindsOk = kindsOk && (kind == Surprise::Kind::pad ? attack >= 0.4f : attack >= 0.0f && attack <= 0.05f);
+                const bool slow = kind == Surprise::Kind::pad || kind == Surprise::Kind::texture;
+                kindsOk = kindsOk && (slow ? attack >= 0.4f : attack >= 0.0f && attack <= 0.05f);
 
                 const auto level = playChord ([seed, k, kind] (LapizAudioProcessor& p) { juce::Random r (seed * 31 + k); p.loadSurprise (r, kind); });
                 const bool ok = level.finite && level.rms > 0.005 && level.peak < 1.0f;
@@ -1118,7 +1119,7 @@ int main (int argc, char** argv)
                 kindsPlay = kindsPlay && ok;
             }
         }
-        check (kindsOk, "a roll type makes that kind of sound (pads swell in, the others start quickly)");
+        check (kindsOk, "a roll type makes that kind of sound (pads and textures swell in, the others start quickly)");
         check (kindsPlay, "every roll type is audible and below full scale");
     }
 
@@ -1939,7 +1940,9 @@ int main (int argc, char** argv)
             bool allBass = ! library.getItems().empty();
             for (auto& item : library.getItems())
                 allBass = allBass && item.category == "Bass";
-            check (allBass && library.getItems().size() == 12, "the Bass category lists the 12 basses");
+            const auto basses = (size_t) std::count_if (FactoryPresets::list().begin(), FactoryPresets::list().end(),
+                                                        [] (const FactoryPresets::Preset& p) { return juce::String (p.category) == "Bass"; });
+            check (allBass && basses >= 17 && library.getItems().size() == basses, "the Bass category lists every bass");
 
             bool everyCategory = true;
             for (int c = 3; c <= 10; ++c)

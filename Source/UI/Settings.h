@@ -159,7 +159,7 @@ namespace Settings
     inline int loadRollKind()
     {
         juce::PropertiesFile file (fileOptions());
-        return juce::jlimit (0, 5, file.getIntValue ("rollKind", 0));
+        return juce::jlimit (0, 8, file.getIntValue ("rollKind", 0));
     }
 
     inline void saveRollKind (int kind)

@@ -20,17 +20,17 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
     : picker (processor),
       waveView (processor),
       position (processor.getState(), "position", "Wave Shape", "Wave Position", Theme::Module::sound, Format::percent),
-      wobble (processor.getState(), "lfoAmount", "Wobble", "LFO Amount", Theme::Module::motion, Format::percent),
+      wobble (processor.getState(), "lfoAmount", "Movement", "LFO Amount", Theme::Module::motion, Format::percent),
       volume (processor.getState(), "volume", "Volume", "Output level", Theme::Module::sound, Format::percent),
       filterView (processor.getState(), [&processor] { return processor.getSampleRate(); }, processor.getLive().cutoff),
       cutoff (processor.getState(), "cutoff", "Brightness", "Filter Cutoff", Theme::Module::tone, Format::hertz),
       resonance (processor.getState(), "resonance", "Emphasis", "Resonance", Theme::Module::tone, Format::percent),
       analog (processor.getState(), "analog", "Analog", "Drift & warmth", Theme::Module::tone, Format::percent),
       envelopeView (processor.getState(), {}, Theme::Module::shape),
-      attack (processor.getState(), "attack", "Fade In", "Attack", Theme::Module::shape, Format::seconds),
-      decay (processor.getState(), "decay", "Drop", "Decay", Theme::Module::shape, Format::seconds),
-      sustain (processor.getState(), "sustain", "Hold Level", "Sustain", Theme::Module::shape, Format::percent),
-      release (processor.getState(), "release", "Fade Out", "Release", Theme::Module::shape, Format::seconds)
+      attack (processor.getState(), "attack", "Attack", "Fade in", Theme::Module::shape, Format::seconds),
+      decay (processor.getState(), "decay", "Decay", "Drop", Theme::Module::shape, Format::seconds),
+      sustain (processor.getState(), "sustain", "Sustain", "Hold level", Theme::Module::shape, Format::percent),
+      release (processor.getState(), "release", "Release", "Fade out", Theme::Module::shape, Format::seconds)
 {
     for (juce::Component* c : { (juce::Component*) &picker, (juce::Component*) &waveView, (juce::Component*) &position, (juce::Component*) &wobble,
                                 (juce::Component*) &volume,
@@ -64,7 +64,7 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
     }
     typeAttachment->sendInitialUpdate();
 
-    // The Wobble knob says what it is moving, since that is chosen on the Advanced tab.
+    // The Movement knob says what it is moving, since that is chosen on the Movement tab.
     lfoTargetAttachment = std::make_unique<juce::ParameterAttachment> (
         *processor.getState().getParameter ("lfoTarget"),
         [this] (float newValue)
@@ -88,8 +88,8 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
     registerHelp (waveView, "Every wave in the wavetable, stacked from front to back. The bright one is the wave you hear right now. Turn Wave Shape to move through them.");
     helpForKnob (position, "Wave Shape (Wavetable Position): moves through the waves in the wavetable, from the front one to the back one. "
                            "Try turning it while holding a note. Double-click to reset.");
-    helpForKnob (wobble, "Wobble (LFO Amount): adds a repeating movement to the sound. The small text shows what it moves. "
-                         "Pick what it moves, its shape and its speed on the Advanced tab. Double-click to reset.");
+    helpForKnob (wobble, "Movement (LFO Amount): adds a repeating movement to the sound. The small text shows what it moves. "
+                         "Pick what it moves, its shape and its speed on the Movement tab. Double-click to reset.");
     helpForKnob (volume, "Volume: the overall loudness of the synth. Double-click to reset.");
 
     registerHelp (filterView, "This curve shows which pitches the filter lets through. Left is bass, right is treble. Higher on the curve means more of that sound gets through.");
@@ -99,10 +99,10 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
                          "and the filter and output get warmer and rounder. 0 is clean and digital. Double-click to reset.");
 
     registerHelp (envelopeView, "This shows how the loudness of a note changes over time: from the moment you press a key, to the moment you let go.");
-    helpForKnob (attack, "Fade In (Attack): how long a note takes to reach full volume after you press a key. Short is punchy, long is a slow swell. Double-click to reset.");
-    helpForKnob (decay, "Drop (Decay): after reaching full volume, how long the note takes to fall down to the Hold Level. Double-click to reset.");
-    helpForKnob (sustain, "Hold Level (Sustain): the volume the note stays at while you keep the key held down. Double-click to reset.");
-    helpForKnob (release, "Fade Out (Release): how long the sound takes to die away after you let go of the key. Double-click to reset.");
+    helpForKnob (attack, "Attack (fade in): how long a note takes to reach full volume after you press a key. Short is punchy, long is a slow swell. Double-click to reset.");
+    helpForKnob (decay, "Decay (drop): after reaching full volume, how long the note takes to fall down to the Sustain level. Double-click to reset.");
+    helpForKnob (sustain, "Sustain (hold level): the volume the note stays at while you keep the key held down. Double-click to reset.");
+    helpForKnob (release, "Release (fade out): how long the sound takes to die away after you let go of the key. Double-click to reset.");
 }
 
 void SimplePage::updateTypeButtons (int selectedIndex)

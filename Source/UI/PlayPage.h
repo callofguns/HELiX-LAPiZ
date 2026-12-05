@@ -6,6 +6,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../PluginProcessor.h"
 #include "Panel.h"
+#include "PowerButton.h"
 #include "RollBar.h"
 #include "Theme.h"
 #include "WaveformView.h"
@@ -14,7 +15,7 @@
 //   Top: the big Roll button (the die: a brand-new sound every click), then the wavetable you hear, with
 //   Attack on the left and Release on the right.
 //   Bottom, a row of cards: Wave Shape, Half Time, Movement (the LFO), Filter, Reverb and Tape.
-// Everything here is the same control as in Edit (moving one moves the other). The preset library sits to the
+// Everything here is the same control as in Advanced (moving one moves the other). The preset library sits to the
 // left of it, in the editor.
 class PlayPage : public juce::Component, private juce::Timer
 {
@@ -28,14 +29,6 @@ public:
     void resized() override;
 
     RollBar& getRollBar() { return rollBar; }
-
-    // An on/off switch drawn as a power symbol, in its card's colour when on.
-    class PowerButton : public juce::Button
-    {
-    public:
-        explicit PowerButton (const juce::String& name) : juce::Button (name) { setClickingTogglesState (true); }
-        void paintButton (juce::Graphics& g, bool highlighted, bool) override;
-    };
 
     // A small sliding switch (the Filter's Slope).
     class Switch : public juce::Button
