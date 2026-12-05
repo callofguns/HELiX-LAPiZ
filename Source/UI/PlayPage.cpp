@@ -14,23 +14,6 @@ namespace
 }
 
 //==============================================================================
-void PlayPage::PowerButton::paintButton (juce::Graphics& g, bool highlighted, bool)
-{
-    const auto& p = Theme::get();
-    const auto module = Theme::moduleOf (*this);
-    auto colour = getToggleState() ? Theme::moduleColour (module) : p.soft;
-    if (highlighted)
-        colour = colour.brighter (0.2f);
-
-    const auto c = getLocalBounds().toFloat().getCentre();
-    const float r = 5.0f;
-    juce::Path ring;
-    ring.addCentredArc (c.x, c.y, r, r, 0.0f, 0.75f, juce::MathConstants<float>::twoPi - 0.75f, true);
-    g.setColour (colour);
-    g.strokePath (ring, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.drawLine (c.x, c.y - r - 1.0f, c.x, c.y - 0.5f, 1.6f);
-}
-
 void PlayPage::Switch::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
     const auto& p = Theme::get();
@@ -53,7 +36,7 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (rollBar.getBackButton(), "Back: returns to your previous roll, with any changes you made to it. "
                                            "After loading a preset, it takes you back to your last roll.");
     registerHelp (rollBar.getForwardButton(), "Forward: goes to your next roll again, after you've gone back.");
-    registerHelp (rollBar.getKindButton(), "Roll type: what kind of sound the die makes. Anything, or just pads, plucks, keys, bells or leads.");
+    registerHelp (rollBar.getKindButton(), "Roll type: what kind of sound the die makes. Anything, or just pads, plucks, keys, bells, leads, basses, arps or textures.");
     registerHelp (rollBar.getKeepButton(), "Keep: stars this sound. A roll is saved into your presets (Documents\\LAPiZ\\Presets) under its name, "
                                            "so you'll find it in Favorites and Mine. Click again to take the star off.");
 
@@ -107,7 +90,7 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
         [this] (float v) { speed.setVisible (v <= 0.5f); speedSync.setVisible (v > 0.5f); });
     syncAttachment->sendInitialUpdate();
     registerHelp (depth, "Movement depth (LFO Amount): how strongly the movement moves the sound. 0 is still. "
-                         "What it moves is chosen on the Advanced tab (Brightness by default).");
+                         "What it moves is chosen on the Movement tab, in Advanced (Brightness by default).");
     registerHelp (speed, "Movement speed (LFO Rate), in cycles per second.");
     registerHelp (speedSync, "Movement speed (LFO Sync Rate), in note lengths locked to the song's tempo.");
     registerHelp (lfoShape, "Movement shape: sine, triangle, saw down, saw up, square or random.");
@@ -152,7 +135,7 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (reverbOn, "Reverb on or off: puts the sound in a room or hall.");
     registerHelp (reverbMix, "Reverb Mix: how loud the reverb is. The clean sound stays at full level.");
     registerHelp (reverbLength, "Reverb Length (Room Size): a small room or a long, washy hall.");
-    registerHelp (reverbTone, "Reverb Tone: how bright the reverb is. Down is darker and softer (this is Darkness on the Effects tab, turned around).");
+    registerHelp (reverbTone, "Reverb Tone: how bright the reverb is. Down is darker and softer (this is Darkness on the Effects tab in Advanced, turned around).");
 
     // ---- Tape ----
     Theme::setModule (tapeOn, Theme::Module::effects);

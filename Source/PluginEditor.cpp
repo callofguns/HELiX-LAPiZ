@@ -32,7 +32,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
         tab->setRadioGroupId (1001);
         addAndMakeVisible (tab);
     }
-    // Play / Edit
+    // Play / Advanced
     for (auto* b : { &playButton, &editButton })
     {
         b->setClickingTogglesState (true);
@@ -42,7 +42,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
     playButton.onClick = [this] { showView (true); };
     editButton.onClick = [this] { showView (false); };
     registerHelp (playButton, "Play: pick a sound from the library and shape it with the main controls.");
-    registerHelp (editButton, "Edit: the full synth, every control on four tabs (Simple, Waves, Advanced, Effects).");
+    registerHelp (editButton, "Advanced: the full synth, every control on four tabs (Main, Waves, Movement, Effects).");
 
     simpleTab.onClick   = [this] { showPage (Page::simple); };
     wavesTab.onClick    = [this] { showPage (Page::waves); };
@@ -324,11 +324,11 @@ void LapizView::resized()
 {
     auto area = getLocalBounds();
 
-    // Header: the LAPiZ name, the preset bar (lined up with the Play page), Play / Edit and the settings button.
+    // Header: the LAPiZ name, the preset bar (lined up with the Play page), Play / Advanced and the settings button.
     auto header = area.removeFromTop (headerHeight).reduced (20, 11);
     settingsButton.setBounds (header.removeFromRight (36));
     header.removeFromRight (12);
-    editButton.setBounds (header.removeFromRight (66));
+    editButton.setBounds (header.removeFromRight (90));
     playButton.setBounds (header.removeFromRight (66));
     presetBar.setBounds (header.withX (12 + libraryWidth + 10).withWidth (396));
 
@@ -346,7 +346,7 @@ void LapizView::resized()
     play.removeFromLeft (10);
     playPage.setBounds (play);
 
-    // Edit: a row of tabs, then the page.
+    // Advanced: a row of tabs, then the page.
     auto edit = area;
     auto tabs = edit.removeFromTop (tabsHeight).reduced (20, 4).withTrimmedBottom (2);
     for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })

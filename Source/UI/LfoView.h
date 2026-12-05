@@ -58,7 +58,7 @@ public:
         g.setColour (p.edge);
         g.drawHorizontalLine ((int) area.getCentreY(), area.getX(), area.getRight());
 
-        // Full-size shape faintly, and the shape at the current Wobble amount on top.
+        // Full-size shape faintly, and the shape at the current Depth on top.
         const float depth = amount->load();
         g.setColour (p.motion.withAlpha (0.25f));
         g.strokePath (LfoDrawing::shapePath (s, area, s == Lfo::random ? windowStart : 0.0, shown), juce::PathStrokeType (1.2f));
@@ -78,7 +78,7 @@ public:
         {
             g.setColour (p.soft);
             g.setFont (Theme::regular (12.0f));
-            g.drawText ("Turn up Wobble to hear it", bounds.reduced (10.0f, 4.0f).removeFromBottom (16.0f),
+            g.drawText ("Turn up Depth to hear it", bounds.reduced (10.0f, 4.0f).removeFromBottom (16.0f),
                         juce::Justification::centredRight);
         }
     }

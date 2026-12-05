@@ -12,7 +12,7 @@
 #include "WavetablePicker.h"
 
 // The front page: everything a beginner needs, in three panels read left to right.
-//   1. SOUND - which wave you start from, how much it wobbles (LFO), and how loud
+//   1. SOUND - which wave you start from, how much it moves (LFO), and how loud
 //   2. TONE  - the filter (how bright or dark it is) and how analog it sounds
 //   3. SHAPE - the volume envelope (how a note starts and ends)
 class SimplePage : public juce::Component
