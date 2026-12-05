@@ -106,8 +106,8 @@ private:
     juce::Component* helpOwner = nullptr;
     juce::String helpText;
 
-    juce::TextButton simpleTab { "Simple" }, wavesTab { "Waves" }, advancedTab { "Advanced" }, effectsTab { "Effects" };
-    juce::TextButton playButton { "Play" }, editButton { "Edit" };
+    juce::TextButton simpleTab { "Main" }, wavesTab { "Waves" }, advancedTab { "Movement" }, effectsTab { "Effects" };
+    juce::TextButton playButton { "Play" }, editButton { "Advanced" };
     bool playing = true;
     PresetBar presetBar;
     SettingsButton settingsButton;

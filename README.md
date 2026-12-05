@@ -6,14 +6,14 @@ there to start from too. It is built on wavetables and made to be powerful but e
 plain-English controls, hover help on everything and live visual feedback.
 
 - **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
-- **Edit**: the full synth, on four tabs:
-  - **Simple** tab: pick a wavetable, shape the tone with a filter, add analog drift and warmth with one knob, and set how notes start and end.
+- **Advanced**: the full synth, on four tabs:
+  - **Main** tab: pick a wavetable, shape the tone with a filter, add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
-  - **Advanced** tab: filter envelope, an LFO ("Wobble") and unison ("Thickness": up to 8 detuned copies per note).
+  - **Movement** tab: filter envelope ("Brightness over time"), an LFO ("Movement"), Sub and Glide, and unison ("Thickness": up to 8 detuned copies per note).
   - **Effects** tab: distortion, chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
 - **Piano**: a keyboard along the bottom of the window. Click or drag across the keys to play without a MIDI keyboard; notes from FL Studio light up on it. Middle C is C5, as in FL Studio.
-- **Sub** (Advanced tab): a pure sine one octave below each note, in the middle, for weight under basses.
-- **Glide and Mono** (Advanced tab): Glide makes notes slide into each other (in Poly, each new note slides in from the last; in Mono, notes slide when keys overlap, and back when you let go). Mono plays one note at a time, like a classic bass synth.
+- **Sub** (Movement tab): a pure sine one octave below each note, in the middle, for weight under basses.
+- **Glide and Mono** (Movement tab): Glide makes notes slide into each other (in Poly, each new note slides in from the last; in Mono, notes slide when keys overlap, and back when you let go). Mono plays one note at a time, like a classic bass synth.
 - **Pitch wheel and mod wheel**: the wheels on your MIDI keyboard work, and so do the two wheels beside the piano. The pitch wheel bends notes (by 1, 2, 5, 7 or 12 semitones; the settings menu picks how far) and springs back to the middle. The mod wheel adds vibrato, opens the filter (turn Brightness down first) or moves the wave, as chosen in the settings menu. These two choices are yours, so changing sounds doesn't change them.
 - **Roll a new sound** (the big button at the top of Play, and the die in the header): every roll makes a brand-new,
   musical sound from scratch, so there are endless presets. Pick what to roll (Anything, Pads, Plucks, Keys, Bells,

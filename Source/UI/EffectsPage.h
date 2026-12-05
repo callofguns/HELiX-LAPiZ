@@ -6,11 +6,12 @@
 #include "../PluginProcessor.h"
 #include "LabeledKnob.h"
 #include "Panel.h"
+#include "PowerButton.h"
 #include "Theme.h"
 
 // The Effects tab: five effects after the synth, left to right in the order the sound passes through them.
-//   Grit (distortion) -> Chorus -> Echo (delay) -> Space (reverb) -> Tape
-// Each has an on/off switch; its knobs are dimmed while it is off. Along the bottom, the Half Time switch
+//   Distortion -> Chorus -> Delay -> Reverb -> Tape
+// Each has an on/off switch in its corner; its knobs are dimmed while it is off. Along the bottom, the Half Time switch
 // slows all of it down to half speed, in time with the song.
 class EffectsPage : public juce::Component
 {
@@ -27,12 +28,10 @@ private:
     {
         const char* title;
         const char* subtitle;
-        const char* blurb; // what it's good for, shown in the panel
-        juce::TextButton onButton;
+        PowerButton onButton { "On" };
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> onAttachment;
         std::array<std::unique_ptr<LabeledKnob>, 3> knobs;
         juce::Rectangle<float> panel;
-        juce::Rectangle<int> blurbArea;
     };
 
     void showOnState (Slot& slot);
@@ -40,7 +39,7 @@ private:
     std::array<Slot, 5> slots;
 
     // Half Time
-    juce::TextButton halfTimeButton;
+    PowerButton halfTimeButton { "Half Time on or off" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> halfTimeAttachment;
     std::array<juce::TextButton, 3> lengthButtons;
     std::unique_ptr<juce::ParameterAttachment> lengthAttachment;

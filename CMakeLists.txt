@@ -54,6 +54,7 @@ target_sources(Lapiz PRIVATE
     Source/UI/KeyframeList.h
     Source/UI/WavetablePicker.h
     Source/UI/PresetBar.h
+    Source/UI/PowerButton.h
     Source/UI/RollBar.h
     Source/UI/Favorites.h
     Source/UI/Icons.h

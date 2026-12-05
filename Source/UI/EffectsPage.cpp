@@ -32,15 +32,13 @@ namespace
         const char* onParamID;
         const char* title;
         const char* subtitle;
-        const char* blurb;
         const char* onHelp;
         KnobInfo knobs[3];
     };
 
     const EffectInfo effectInfo[5] = {
-        { "distOn", "Grit", "Distortion",
-          "Adds crunch and warmth by pushing the sound until it breaks up. Great on basses and leads.",
-          "Turns the distortion on or off.",
+        { "distOn", "Distortion", "Crunch and warmth",
+          "Distortion on or off: adds crunch and warmth by pushing the sound until it breaks up. Great on basses and leads.",
           { { "distDrive", "Drive", "Input Gain", driveText,
               "Drive: how hard the sound is pushed. A little adds warmth; a lot gives a fuzzy, aggressive sound. Double-click to reset." },
             { "distTone", "Tone", "Low-pass", toneText,
@@ -48,9 +46,8 @@ namespace
             { "distMix", "Mix", "Dry/Wet", Format::percent,
               "Mix: how much of the distorted sound you hear. Below 100 % blends in the clean sound, which keeps the punch. Double-click to reset." } } },
 
-        { "chorusOn", "Chorus", "Chorus",
-          "Makes one sound feel like several playing together, so it gets wider and shimmery. Great on pads and keys.",
-          "Turns the chorus on or off.",
+        { "chorusOn", "Chorus", "Wider and shimmery",
+          "Chorus on or off: makes one sound feel like several playing together, so it gets wider and shimmery. Great on pads and keys.",
           { { "chorusRate", "Speed", "Chorus Rate", rateText,
               "Speed (Chorus Rate): how fast the shimmer moves. Slow is lush; fast gets wobbly. Double-click to reset." },
             { "chorusDepth", "Depth", "Chorus Depth", Format::percent,
@@ -58,9 +55,8 @@ namespace
             { "chorusMix", "Mix", "Dry/Wet", Format::percent,
               "Mix: how much of the chorus you hear, blended with the clean sound. Double-click to reset." } } },
 
-        { "delayOn", "Echo", "Delay",
-          "Repeats each note in time with the song, bouncing between your left and right speakers.",
-          "Turns the echo (delay) on or off.",
+        { "delayOn", "Delay", "Echoes in time",
+          "Delay on or off: repeats each note in time with the song, bouncing between your left and right speakers.",
           { { "delayDivision", "Time", "Delay Time", divisionText,
               "Time (Delay Time): the gap between echoes, in note lengths, locked to FL Studio's tempo. 1/4 is one beat. "
               "D = dotted (1.5x longer), T = triplet (shorter). Double-click to reset." },
@@ -69,9 +65,8 @@ namespace
             { "delayMix", "Amount", "Delay Mix", Format::percent,
               "Amount (Delay Mix): how loud the echoes are. The clean sound always stays at full level. Double-click to reset." } } },
 
-        { "reverbOn", "Space", "Reverb",
-          "Puts the sound in a room or hall, so it rings on after each note. Great on pads, leads and plucks.",
-          "Turns the reverb on or off.",
+        { "reverbOn", "Reverb", "A room or a hall",
+          "Reverb on or off: puts the sound in a room or hall, so it rings on after each note. Great on pads, leads and plucks.",
           { { "reverbSize", "Size", "Room Size", Format::percent,
               "Size (Room Size): how big the room is. Small is a tight room; large is a long, washy hall. Double-click to reset." },
             { "reverbDamping", "Darkness", "Damping", Format::percent,
@@ -79,9 +74,8 @@ namespace
             { "reverbMix", "Amount", "Reverb Mix", Format::percent,
               "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." } } },
 
-        { "tapeOn", "Tape", "Tape emulation",
-          "Records everything to tape: warm and softly squashed, with a slow wobble and a little hiss.",
-          "Turns the tape on or off.",
+        { "tapeOn", "Tape", "Warm and worn",
+          "Tape on or off: as if everything were recorded to tape, warm and softly squashed, with a slow wobble and a little hiss.",
           { { "tapeWarmth", "Warmth", "Saturation", Format::percent,
               "Warmth (Saturation): how hard the tape is pushed. More rounds off the sharp edges, adds a little weight to the low end "
               "and softens the top. Double-click to reset." },
@@ -104,7 +98,6 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
         auto& slot = slots[s];
         slot.title = info.title;
         slot.subtitle = info.subtitle;
-        slot.blurb = info.blurb;
 
         for (size_t k = 0; k < 3; ++k)
         {
@@ -116,7 +109,7 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
             registerHelp (slot.knobs[k]->getSlider(), knobInfo.help);
         }
 
-        slot.onButton.setClickingTogglesState (true);
+        slot.onButton.setTitle (juce::String (info.title) + " on or off");
         Theme::setModule (slot.onButton, Theme::Module::effects);
         slot.onButton.onStateChange = [this, &slot] { showOnState (slot); };
         addAndMakeVisible (slot.onButton);
@@ -126,13 +119,9 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
     }
 
     // ---- Half Time ----
-    halfTimeButton.setClickingTogglesState (true);
     Theme::setModule (halfTimeButton, Theme::Module::effects);
     halfTimeButton.onStateChange = [this]
     {
-        const auto text = halfTimeButton.getToggleState() ? "On" : "Off";
-        if (halfTimeButton.getButtonText() != text)
-            halfTimeButton.setButtonText (text);
         for (auto& b : lengthButtons)
             b.setAlpha (halfTimeButton.getToggleState() ? 1.0f : 0.5f);
         repaint();
@@ -165,10 +154,6 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
 void EffectsPage::showOnState (Slot& slot)
 {
     const bool on = slot.onButton.getToggleState();
-    const auto text = on ? "On" : "Off";
-    if (slot.onButton.getButtonText() != text)
-        slot.onButton.setButtonText (text);
-
     for (auto& knob : slot.knobs)
         knob->setAlpha (on ? 1.0f : 0.4f);
     repaint(); // the panel's border shows whether it's on
@@ -195,11 +180,7 @@ void EffectsPage::paint (juce::Graphics& g)
     for (size_t s = 0; s < slots.size(); ++s)
     {
         const auto& slot = slots[s];
-        Panel::draw (g, slot.panel, Theme::Module::effects, juce::String ((int) s + 1), slot.title, slot.subtitle, slot.onButton.getToggleState());
-
-        g.setColour (p.soft);
-        g.setFont (Theme::regular (13.0f));
-        g.drawFittedText (slot.blurb, slot.blurbArea, juce::Justification::topLeft, 8);
+        Panel::draw (g, slot.panel, Theme::Module::effects, {}, slot.title, slot.subtitle, slot.onButton.getToggleState());
 
         // Arrow to the next effect: this is where the sound goes next.
         if (s + 1 < slots.size())
@@ -227,10 +208,10 @@ void EffectsPage::resized()
         auto strip = area.removeFromBottom (46);
         area.removeFromBottom (10);
         halfTimeStrip = strip.toFloat();
-        auto row = strip.reduced (14, 8);
+        auto row = strip.reduced (8, 8);
+        halfTimeButton.setBounds (row.removeFromLeft (30));
+        row.removeFromLeft (4);
         halfTimeTitle = row.removeFromLeft (92);
-        halfTimeButton.setBounds (row.removeFromLeft (70));
-        row.removeFromLeft (8);
         lengthLabel = row.removeFromLeft (56);
         row.removeFromLeft (8);
         for (auto& button : lengthButtons)
@@ -250,21 +231,17 @@ void EffectsPage::resized()
         area.removeFromLeft (panelGap);
         slot.panel = panel.toFloat();
 
+        // The on/off switch in the top-right corner, beside the title.
+        slot.onButton.setBounds (panel.getRight() - 40, panel.getY() + 8, 32, 32);
+
+        // The knobs, centred in the space under the title: the first two side by side, the third below.
         auto inner = panel.reduced (14, 0);
         inner.removeFromTop (Panel::titleHeight);
-        inner.removeFromBottom (10);
-
-        // Bottom up: the third knob centred, the first two side by side, then the on/off switch and the description.
-        auto lowerRow = inner.removeFromBottom (knobRowHeight);
-        slot.knobs[2]->setBounds (lowerRow.withSizeKeepingCentre (lowerRow.getWidth() / 2, lowerRow.getHeight()));
-        inner.removeFromBottom (6);
-        auto upperRow = inner.removeFromBottom (knobRowHeight);
+        inner = inner.withSizeKeepingCentre (inner.getWidth(), 2 * knobRowHeight + 24);
+        auto upperRow = inner.removeFromTop (knobRowHeight);
         slot.knobs[0]->setBounds (upperRow.removeFromLeft (upperRow.getWidth() / 2));
         slot.knobs[1]->setBounds (upperRow);
-
-        inner.removeFromTop (6);
-        slot.onButton.setBounds (inner.removeFromTop (30));
-        inner.removeFromTop (12);
-        slot.blurbArea = inner;
+        inner.removeFromTop (24);
+        slot.knobs[2]->setBounds (inner.withSizeKeepingCentre (inner.getWidth() / 2, knobRowHeight));
     }
 }

@@ -9,10 +9,10 @@
 #include "Panel.h"
 #include "Theme.h"
 
-// The Advanced tab: the controls that make a sound move over time, and thicken it.
+// The Movement tab: the controls that make a sound move over time, and thicken it.
 //   Brightness over time - the filter envelope, which opens or closes the filter on every note
 //   Thickness            - unison: stacked, detuned copies of each note, spread left and right
-//   Wobble               - the LFO, a repeating movement for one control you choose
+//   Movement             - the LFO, a repeating movement for one control you choose
 class AdvancedPage : public juce::Component
 {
 public:
