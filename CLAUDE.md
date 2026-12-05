@@ -1,7 +1,7 @@
 # LAPiZ
 
 An infinite analog synth plugin for FL Studio (VST3, Windows) built with JUCE. Its main idea: the die
-("Surprise me") makes a new musical sound every click, so there are endless presets, with 120 built-in
+("Surprise me") makes a new musical sound every click, so there are endless presets, with 151 built-in
 sounds to start from. Keep that front and center in the site and the plugin. See README.md for building,
 testing and releasing.
 
