@@ -24,6 +24,7 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.cutoff     = parameters.getRawParameterValue ("cutoff");
     voiceParams.resonance  = parameters.getRawParameterValue ("resonance");
     voiceParams.filterSlope = parameters.getRawParameterValue ("filterSlope");
+    voiceParams.circuit = parameters.getRawParameterValue ("circuit");
     voiceParams.fenvAttack  = parameters.getRawParameterValue ("fenvAttack");
     voiceParams.fenvDecay   = parameters.getRawParameterValue ("fenvDecay");
     voiceParams.fenvSustain = parameters.getRawParameterValue ("fenvSustain");
@@ -91,6 +92,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
 
     // Slope: gentle (12 dB per octave) or steep (24 dB, the filter runs twice). Gentle by default.
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "filterSlope", 1 }, "Filter Slope Steep", false));
+
+    // Circuit: which vintage filter circuit is modeled (see Circuits.h). Clean, LAPiZ's own filter, by default.
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "circuit", 1 }, "Filter Circuit",
+                                                              Circuits::names, Circuits::clean));
 
     // High Pass (low cut): takes the lows out of the whole synth, before the effects. At 20 Hz it's off.
     Range lowCutRange (20.0f, 2000.0f);

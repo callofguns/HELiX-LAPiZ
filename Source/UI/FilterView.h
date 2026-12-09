@@ -5,6 +5,7 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Theme.h"
+#include "../Circuits.h"
 #include "../FilterMath.h"
 
 // Draws the filter's frequency response: bass on the left, treble on the right,
@@ -19,6 +20,8 @@ public:
           type (state.getRawParameterValue ("filterType")),
           cutoff (state.getRawParameterValue ("cutoff")),
           resonance (state.getRawParameterValue ("resonance")),
+          slope (state.getRawParameterValue ("filterSlope")),
+          circuit (state.getRawParameterValue ("circuit")),
           liveCutoff (liveCutoffHz)
     {
         startTimerHz (30);
@@ -61,13 +64,21 @@ public:
         const float live = liveCutoff.load();
         const float cutoffHz = live > 0.0f ? live : knobCutoffHz;
         const float q = FilterMath::resonanceToQ (resonance->load());
+        const bool steep = slope->load() > 0.5f;
+        const bool ladder = (int) circuit->load() == Circuits::ladder;
+        const float k = Circuits::ladderFeedback (resonance->load());
+        const float ladderGain = Circuits::Ladder::outputGain (filterType, k);
+        constexpr float plainQ = 0.7071f;
 
         juce::Path curve;
         const int steps = juce::jmax (2, (int) area.getWidth() / 2);
         for (int i = 0; i <= steps; ++i)
         {
             const float f = minFreq * std::pow (maxFreq / minFreq, (float) i / (float) steps);
-            const float mag = FilterMath::magnitudeAt (filterType, f, cutoffHz, q, sampleRate);
+            // Clean at the steep Slope runs a second, plain pass of the same filter.
+            const float mag = ladder ? FilterMath::ladderMagnitudeAt (filterType, steep, f, cutoffHz, k, ladderGain, sampleRate)
+                                     : FilterMath::magnitudeAt (filterType, f, cutoffHz, q, sampleRate)
+                                         * (steep ? FilterMath::magnitudeAt (filterType, f, cutoffHz, plainQ, sampleRate) : 1.0f);
             const float db = juce::jlimit (minDb, maxDb, 20.0f * std::log10 (juce::jmax (mag, 1.0e-6f)));
             const float x = area.getX() + area.getWidth() * (float) i / (float) steps;
 
@@ -94,8 +105,11 @@ private:
     void timerCallback() override
     {
         const float t = type->load(), c = cutoff->load(), r = resonance->load(), l = liveCutoff.load();
-        if (t != lastType || c != lastCutoff || r != lastResonance || l != lastLive)
+        const float sl = slope->load(), ci = circuit->load();
+        if (t != lastType || c != lastCutoff || r != lastResonance || l != lastLive || sl != lastSlope || ci != lastCircuit)
         {
+            lastSlope = sl;
+            lastCircuit = ci;
             lastType = t;
             lastCutoff = c;
             lastResonance = r;
@@ -111,6 +125,8 @@ private:
     std::atomic<float>* type;
     std::atomic<float>* cutoff;
     std::atomic<float>* resonance;
+    std::atomic<float>* slope;
+    std::atomic<float>* circuit;
     const std::atomic<float>& liveCutoff;
-    float lastType = -1.0f, lastCutoff = -1.0f, lastResonance = -1.0f, lastLive = -1.0f;
+    float lastType = -1.0f, lastCutoff = -1.0f, lastResonance = -1.0f, lastLive = -1.0f, lastSlope = -1.0f, lastCircuit = -1.0f;
 };

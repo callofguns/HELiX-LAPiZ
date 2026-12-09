@@ -64,6 +64,31 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
     }
     typeAttachment->sendInitialUpdate();
 
+    // Filter circuit buttons
+    const char* circuitHelp[2] = {
+        "Clean circuit: LAPiZ's own smooth filter. Even and precise; turn up Analog to warm it up.",
+        "Ladder circuit: a model of the classic transistor ladder filter in vintage synths. Fat and round, the lows thin out as "
+        "you turn up Emphasis, and it saturates when pushed (more with Analog). Set the Slope to steep on the Play page for the "
+        "full 24 dB sound."
+    };
+
+    circuitAttachment = std::make_unique<juce::ParameterAttachment> (
+        *processor.getState().getParameter ("circuit"),
+        [this] (float newValue) { updateCircuitButtons ((int) newValue); });
+
+    for (int i = 0; i < (int) circuitButtons.size(); ++i)
+    {
+        auto& button = circuitButtons[(size_t) i];
+        button.setButtonText (Circuits::names[i]);
+        button.setClickingTogglesState (true);
+        button.setRadioGroupId (1003);
+        Theme::setModule (button, Theme::Module::tone);
+        button.onClick = [this, i] { circuitAttachment->setValueAsCompleteGesture ((float) i); };
+        addAndMakeVisible (button);
+        registerHelp (button, circuitHelp[i]);
+    }
+    circuitAttachment->sendInitialUpdate();
+
     // The Movement knob says what it is moving, since that is chosen on the Movement tab.
     lfoTargetAttachment = std::make_unique<juce::ParameterAttachment> (
         *processor.getState().getParameter ("lfoTarget"),
@@ -111,6 +136,12 @@ void SimplePage::updateTypeButtons (int selectedIndex)
         typeButtons[i].setToggleState (i == selectedIndex, juce::dontSendNotification);
 }
 
+void SimplePage::updateCircuitButtons (int selectedIndex)
+{
+    for (int i = 0; i < (int) circuitButtons.size(); ++i)
+        circuitButtons[(size_t) i].setToggleState (i == selectedIndex, juce::dontSendNotification);
+}
+
 void SimplePage::paint (juce::Graphics& g)
 {
     const auto& p = Theme::get();
@@ -135,6 +166,11 @@ void SimplePage::paint (juce::Graphics& g)
             g.strokePath (arrow, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
+
+    // Drawn after the panels, so it sits on top of them.
+    g.setColour (p.soft);
+    g.setFont (Theme::regular (13.0f));
+    g.drawText ("Circuit", circuitLabel, juce::Justification::centredLeft);
 }
 
 void SimplePage::resized()
@@ -184,6 +220,17 @@ void SimplePage::resized()
         {
             button.setBounds (buttons.removeFromLeft (buttonWidth));
             buttons.removeFromLeft (6);
+        }
+        inner.removeFromBottom (6);
+
+        // The circuit: a label, then one button per circuit.
+        auto circuits = inner.removeFromBottom (30);
+        circuitLabel = circuits.removeFromLeft (58);
+        const int circuitWidth = (circuits.getWidth() - 6 * ((int) circuitButtons.size() - 1)) / (int) circuitButtons.size();
+        for (auto& button : circuitButtons)
+        {
+            button.setBounds (circuits.removeFromLeft (circuitWidth));
+            circuits.removeFromLeft (6);
         }
         inner.removeFromBottom (10);
         filterView.setBounds (inner);

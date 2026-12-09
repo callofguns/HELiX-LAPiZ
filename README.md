@@ -1,13 +1,13 @@
 # LAPiZ
 
 An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
-LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 151 built-in sounds are
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 157 built-in sounds are
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
 - **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
 - **Advanced**: the full synth, on four tabs:
-  - **Main** tab: pick a wavetable, shape the tone with a filter, add analog drift and warmth with one knob, and set how notes start and end.
+  - **Main** tab: pick a wavetable, shape the tone with a filter (Clean, or **Ladder**: a model of the classic transistor ladder filter in vintage analog synths), add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
   - **Movement** tab: filter envelope ("Brightness over time"), an LFO ("Movement"), Sub and Glide, and unison ("Thickness": up to 8 detuned copies per note).
   - **Effects** tab: distortion, chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
@@ -19,7 +19,7 @@ plain-English controls, hover help on everything and live visual feedback.
   musical sound from scratch, so there are endless presets. Pick what to roll (Anything, Pads, Plucks, Keys, Bells,
   Leads, Basses, Arps or Textures), use the arrows to go back to an earlier roll (your changes to it are kept), and click the star to keep a roll:
   it's saved into your presets and starred in one click.
-- **Presets**: 151 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble and acid basses; save or load your own (Documents\LAPiZ\Presets).
+- **Presets**: 157 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid and ladder basses; save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 

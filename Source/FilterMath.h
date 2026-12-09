@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <complex>
 #include <juce_core/juce_core.h>
 
 // Shared by the audio code and the on-screen filter curve, so the curve you see
@@ -41,5 +42,27 @@ namespace FilterMath
             case bandPass: return (float) ((w / q) / denominator);
             default:       return (float) (1.0 / denominator);
         }
+    }
+    // The same for the Ladder circuit (Circuits.h), with its saturation left out (as for quiet notes).
+    // Each stage is a one-pole low-pass G; the fourth stage feeds back by k, and the outputs are mixed from the
+    // stages. outputGain is the level the ladder gives that output. The ladder runs at twice the sample rate.
+    inline float ladderMagnitudeAt (int type, bool steep, float freqHz, float cutoffHz, float k, float outputGain, double sampleRate)
+    {
+        const double pi = juce::MathConstants<double>::pi;
+        const double rate = sampleRate * 2.0;
+        const double w = std::tan (pi * freqHz / rate) / std::tan (pi * juce::jlimit (10.0, sampleRate * 0.45, (double) cutoffHz) / rate);
+        const std::complex<double> G = 1.0 / std::complex<double> (1.0, w);
+        const auto G2 = G * G, G4 = G2 * G2;
+        const auto u = 1.0 / (1.0 + (double) k * G4);
+        const auto one = std::complex<double> (1.0, 0.0);
+
+        std::complex<double> out;
+        switch (type)
+        {
+            case highPass: out = steep ? (one - G) * (one - G) * (one - G) * (one - G) : (one - G) * (one - G); break;
+            case bandPass: out = steep ? 4.0 * G2 * (one - G) * (one - G) : 2.0 * G * (one - G); break;
+            default:       out = steep ? G4 : G2; break;
+        }
+        return (float) (std::abs (out * u) * (double) outputGain);
     }
 }

@@ -7,6 +7,7 @@
 #include <functional>
 #include "PluginProcessor.h"
 #include "Surprise.h"
+#include "Circuits.h"
 #include "UpdateLogic.h"
 #include "FactoryPresets.h"
 #include "FactoryTables.h"
@@ -1119,6 +1120,35 @@ int main (int argc, char** argv)
                 kindsPlay = kindsPlay && ok;
             }
         }
+        // Rolls on the Ladder play about as loud as the same roll would on Clean.
+        {
+            std::vector<double> differences;
+            for (int seed = 1; seed <= 250 && differences.size() < 40; ++seed)
+            {
+                juce::Random random (seed);
+                const auto sound = Surprise::make (random);
+                bool onLadder = false;
+                for (auto& [id, value] : sound.settings)
+                    onLadder = onLadder || (id == "circuit" && value > 0.5f);
+                if (! onLadder)
+                    continue;
+                const auto ladderLevel = playChord ([seed] (LapizAudioProcessor& p) { juce::Random r (seed); p.loadSurprise (r); });
+                const auto cleanLevel = playChord ([seed] (LapizAudioProcessor& p)
+                {
+                    juce::Random r (seed);
+                    p.loadSurprise (r);
+                    setParam (p, "circuit", 0.0f);
+                    setParam (p, "filterSlope", 0.0f);
+                });
+                differences.push_back (20.0 * std::log10 (ladderLevel.rms / cleanLevel.rms));
+            }
+            std::sort (differences.begin(), differences.end());
+            const double median = differences[differences.size() / 2];
+            std::cout << "      " << differences.size() << " Ladder rolls vs the same on Clean: " << differences.front() << " to "
+                      << differences.back() << " dB, typically " << median << " dB" << std::endl;
+            check (differences.size() >= 20 && std::abs (median) < 1.5, "rolls on the Ladder play about as loud as on Clean");
+        }
+
         check (kindsOk, "a roll type makes that kind of sound (pads and textures swell in, the others start quickly)");
         check (kindsPlay, "every roll type is audible and below full scale");
     }
@@ -2065,6 +2095,196 @@ int main (int argc, char** argv)
         check (allFinite (steep) && steepDb < gentleDb - 12.0, "a steep Slope cuts the highs much harder than a gentle one");
         const auto steepEdgy = render ({ { "cutoff", 1000.0f }, { "filterSlope", 1.0f }, { "resonance", 1.0f } });
         check (steepEdgy.allFinite && steepEdgy.peak < 2.0f, "a steep Slope with full Emphasis stays stable");
+    }
+
+    // ---- Filter circuits: the Ladder ----
+    {
+        constexpr float ladder = (float) Circuits::ladder;
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
+        {
+            const size_t start = (size_t) (fromSeconds * testSampleRate), end = (size_t) (toSeconds * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        auto db = [] (double ratio) { return 20.0 * std::log10 (std::max (ratio, 1.0e-12)); };
+
+        // Clean is the default, so every existing sound plays exactly as before.
+        check ((int) LapizAudioProcessor().getState().getRawParameterValue ("circuit")->load() == Circuits::clean,
+               "the Clean circuit is the default");
+
+        // Stable everywhere: every type and slope, full Emphasis, full Analog, low and high notes, open and closed.
+        bool stable = true;
+        float worstPeak = 0.0f;
+        for (float type : { 0.0f, 1.0f, 2.0f })
+            for (float steep : { 0.0f, 1.0f })
+                for (float cutoff : { 60.0f, 700.0f, 5000.0f, 20000.0f })
+                    for (int note : { 24, noteA3, noteHigh })
+                    {
+                        const auto m = measure (renderSamples ({ { "circuit", ladder }, { "filterType", type }, { "filterSlope", steep },
+                                                                 { "cutoff", cutoff }, { "resonance", 1.0f }, { "analog", 1.0f } },
+                                                               note, 0.3f, 0.2f), 0.3f);
+                        stable = stable && m.allFinite;
+                        worstPeak = std::max (worstPeak, m.peak);
+                    }
+        std::cout << "Ladder at full Emphasis and Analog: loudest peak " << worstPeak << std::endl;
+        check (stable && worstPeak < 1.5f, "the Ladder stays stable and in bounds at every setting");
+
+        // With Emphasis at 0 and the filter open, the Ladder plays about as loud as Clean.
+        const double cleanRms = render ({ { "cutoff", 3000.0f } }).rms;
+        const double ladderRms = render ({ { "circuit", ladder }, { "cutoff", 3000.0f } }).rms;
+        std::cout << "Ladder vs Clean at 3 kHz: " << db (ladderRms / cleanRms) << " dB" << std::endl;
+        check (std::abs (db (ladderRms / cleanRms)) < 2.0, "the Ladder plays about as loud as Clean");
+        {
+            // Analog drives the Ladder harder; that changes its tone, not how loud it is. Also with a sub underneath.
+            bool even = true;
+            for (float analog : { 0.5f, 1.0f })
+                for (float sub : { 0.0f, 0.5f })
+                {
+                    const double c = render ({ { "cutoff", 3000.0f }, { "analog", analog }, { "sub", sub } }).rms;
+                    const double l = render ({ { "circuit", ladder }, { "cutoff", 3000.0f }, { "analog", analog }, { "sub", sub } }).rms;
+                    std::cout << "Ladder vs Clean, Analog " << analog << ", Sub " << sub << ": " << db (l / c) << " dB" << std::endl;
+                    even = even && std::abs (db (l / c)) < 2.0;
+                }
+            check (even, "turning up Analog on the Ladder doesn't make it quieter");
+        }
+
+        // Steep is the full four-stage ladder, 24 dB per octave: the 12th harmonic of 220 Hz (2640 Hz) above an
+        // 800 Hz cutoff is cut far more than with the two-stage output.
+        const auto two = renderSamples ({ { "circuit", ladder }, { "cutoff", 800.0f } }, noteA3, 0.5f, 0.1f);
+        const auto four = renderSamples ({ { "circuit", ladder }, { "cutoff", 800.0f }, { "filterSlope", 1.0f } }, noteA3, 0.5f, 0.1f);
+        const double twoDb = db (amplitudeAt (two, 2640.0, 0.2, 0.45) / amplitudeAt (two, 220.0, 0.2, 0.45));
+        const double fourDb = db (amplitudeAt (four, 2640.0, 0.2, 0.45) / amplitudeAt (four, 220.0, 0.2, 0.45));
+        std::cout << "Ladder at 800 Hz: the 12th harmonic sits " << twoDb << " dB (gentle) and " << fourDb << " dB (steep) below the note" << std::endl;
+        check (fourDb < twoDb - 15.0, "the steep Ladder is the full 24 dB per octave");
+
+        // The curve on screen matches what it plays: a quiet note (so it barely saturates), harmonics around the cutoff.
+        {
+            const float cutoff = 1500.0f;
+            const auto quiet = renderSamples ({ { "circuit", ladder }, { "cutoff", cutoff }, { "filterSlope", 1.0f },
+                                                { "resonance", 0.5f }, { "position", 0.0f } }, noteA3, 0.5f, 0.1f);
+            const auto open = renderSamples ({ { "position", 0.0f } }, noteA3, 0.5f, 0.1f);
+            const float k = Circuits::ladderFeedback (0.5f);
+            const double heard = amplitudeAt (quiet, 220.0, 0.2, 0.45) / amplitudeAt (open, 220.0, 0.2, 0.45);
+            const double drawn = FilterMath::ladderMagnitudeAt (FilterMath::lowPass, true, 220.0f, cutoff, k,
+                                                                Circuits::Ladder::outputGain (FilterMath::lowPass, k), testSampleRate);
+            std::cout << "Ladder curve at 220 Hz: plays " << db (heard) << " dB, drawn " << db (drawn) << " dB" << std::endl;
+            check (std::abs (db (heard) - db (drawn)) < 1.0, "the Ladder's curve on screen matches what it plays");
+        }
+
+        // Its famous traits: Emphasis thins the lows (the note itself drops) and rings at the cutoff.
+        {
+            const auto plain = renderSamples ({ { "circuit", ladder }, { "cutoff", 1760.0f }, { "filterSlope", 1.0f } }, noteA3, 0.5f, 0.1f);
+            const auto strong = renderSamples ({ { "circuit", ladder }, { "cutoff", 1760.0f }, { "filterSlope", 1.0f }, { "resonance", 0.9f } }, noteA3, 0.5f, 0.1f);
+            const double lows = db (amplitudeAt (strong, 220.0, 0.2, 0.45) / amplitudeAt (plain, 220.0, 0.2, 0.45));
+            const double ring = db (amplitudeAt (strong, 1760.0, 0.2, 0.45) / amplitudeAt (plain, 1760.0, 0.2, 0.45));
+            std::cout << "Ladder Emphasis 90 %: the note " << lows << " dB, the harmonic at the cutoff " << ring << " dB" << std::endl;
+            check (lows < -1.0 && ring > 10.0, "Emphasis on the Ladder thins the lows and rings at the cutoff");
+        }
+
+        // It saturates like the circuit: a pure sine through the open ladder picks up harmonics, more with Analog.
+        {
+            auto harmonics = [&] (float analog)
+            {
+                const auto s = renderSamples ({ { "circuit", ladder }, { "cutoff", 20000.0f }, { "position", 0.0f },
+                                                { "analog", analog } }, noteA3, 0.5f, 0.1f);
+                return amplitudeAt (s, 660.0, 0.2, 0.45) / amplitudeAt (s, 220.0, 0.2, 0.45);
+            };
+            const auto cleanSine = renderSamples ({ { "cutoff", 20000.0f }, { "position", 0.0f } }, noteA3, 0.5f, 0.1f);
+            const double clean = amplitudeAt (cleanSine, 660.0, 0.2, 0.45) / amplitudeAt (cleanSine, 220.0, 0.2, 0.45);
+            const double low = harmonics (0.0f), high = harmonics (1.0f);
+            std::cout << "Third harmonic on a sine: Clean " << db (clean) << " dB, Ladder " << db (low) << " dB, Ladder at full Analog "
+                      << db (high) << " dB" << std::endl;
+            check (low > clean * 10.0 && high > low * 2.0, "the Ladder saturates, and more with Analog");
+        }
+
+        // Saturation on a high note doesn't fold back as out-of-tune tones (it runs at twice the sample rate).
+        // At Analog 0, since Analog also lets the pitch drift, which would smear the harmonics.
+        {
+            const double hz = juce::MidiMessage::getMidiNoteInHertz (noteHigh);
+            auto outOfTuneDb = [hz] (const std::vector<float>& s)
+            {
+                return 10.0 * std::log10 (std::max (nonHarmonicFraction (s, (size_t) (0.2 * testSampleRate), hz), 1.0e-15));
+            };
+            const double clean = outOfTuneDb (renderSamples ({ { "cutoff", 20000.0f } }, noteHigh, 1.0f, 0.1f));
+            const double ladderDb = outOfTuneDb (renderSamples ({ { "circuit", ladder }, { "cutoff", 20000.0f } }, noteHigh, 1.0f, 0.1f));
+            std::cout << "High saw, out-of-tune energy: Clean " << clean << " dB, Ladder " << ladderDb << " dB" << std::endl;
+            check (ladderDb < -40.0 && ladderDb < clean + 1.0, "the Ladder's saturation adds no aliasing (no more than Clean)");
+
+            // The oversampling on its own gives back what went in (a little later), at the same level.
+            Circuits::HalfBand halfBand;
+            double inEnergy = 0.0, outEnergy = 0.0;
+            for (int i = 0; i < 48000; ++i)
+            {
+                const float x = std::sin (juce::MathConstants<float>::twoPi * 5000.0f * (float) i / 48000.0f);
+                float a, b;
+                halfBand.upsample (x, a, b);
+                const float y = halfBand.downsample (a, b);
+                if (i >= 1000)
+                {
+                    inEnergy += (double) x * x;
+                    outEnergy += (double) y * y;
+                }
+            }
+            std::cout << "Oversampling round trip at 5 kHz: " << 10.0 * std::log10 (outEnergy / inEnergy) << " dB" << std::endl;
+            check (std::abs (10.0 * std::log10 (outEnergy / inEnergy)) < 0.1, "the oversampling keeps the level");
+        }
+
+        // How much work the Ladder is: an 8-note chord of 8 unison copies for 4 seconds, timed against Clean.
+        {
+            auto timeChord = [] (float circuit)
+            {
+                LapizAudioProcessor processor;
+                processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+                processor.prepareToPlay (testSampleRate, blockSize);
+                setParam (processor, "circuit", circuit);
+                setParam (processor, "unisonVoices", 8.0f);
+                setParam (processor, "cutoff", 2000.0f);
+                juce::AudioBuffer<float> buffer (2, blockSize);
+                const auto start = juce::Time::getMillisecondCounterHiRes();
+                for (int block = 0; block < (int) (4.0 * testSampleRate) / blockSize; ++block)
+                {
+                    juce::MidiBuffer midi;
+                    if (block == 0)
+                        for (int note : { 48, 52, 55, 59, 60, 64, 67, 71 })
+                            midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.6f), 0);
+                    buffer.clear();
+                    processor.processBlock (buffer, midi);
+                }
+                return (juce::Time::getMillisecondCounterHiRes() - start) / 4000.0 * 100.0; // percent of real time
+            };
+            const double clean = timeChord (0.0f), ladderLoad = timeChord (ladder);
+            std::cout << "8-note chord, 8 copies: Clean uses " << clean << " % of one core, Ladder " << ladderLoad << " %" << std::endl;
+        }
+
+        // Switching circuits while a note plays doesn't blow up.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "position", 2.0f / 3.0f);
+            setParam (processor, "resonance", 0.8f);
+            setParam (processor, "cutoff", 900.0f);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            float peak = 0.0f;
+            for (int block = 0; block < 60; ++block)
+            {
+                juce::MidiBuffer midi;
+                if (block == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, noteA3, 0.8f), 0);
+                if (block % 10 == 5)
+                    setParam (processor, "circuit", (block / 10) % 2 == 0 ? ladder : 0.0f);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                peak = std::max (peak, buffer.getMagnitude (0, blockSize));
+            }
+            check (std::isfinite (peak) && peak < 1.0f, "switching circuits during a note is smooth");
+        }
     }
 
     // ---- Updates ----
