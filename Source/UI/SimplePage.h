@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../PluginProcessor.h"
@@ -13,7 +14,7 @@
 
 // The front page: everything a beginner needs, in three panels read left to right.
 //   1. SOUND - which wave you start from, how much it moves (LFO), and how loud
-//   2. TONE  - the filter (how bright or dark it is) and how analog it sounds
+//   2. TONE  - the filter (how bright or dark it is, and which vintage circuit it models) and how analog it sounds
 //   3. SHAPE - the volume envelope (how a note starts and ends)
 class SimplePage : public juce::Component
 {
@@ -28,6 +29,7 @@ public:
 
 private:
     void updateTypeButtons (int selectedIndex);
+    void updateCircuitButtons (int selectedIndex);
 
     // Panel 1
     WavetablePicker picker;
@@ -40,6 +42,9 @@ private:
     juce::TextButton typeButtons[3];
     LabeledKnob cutoff, resonance, analog;
     std::unique_ptr<juce::ParameterAttachment> typeAttachment;
+    std::array<juce::TextButton, 2> circuitButtons; // Clean, Ladder (Circuits.h)
+    std::unique_ptr<juce::ParameterAttachment> circuitAttachment;
+    juce::Rectangle<int> circuitLabel;
 
     // Panel 3
     EnvelopeView envelopeView;

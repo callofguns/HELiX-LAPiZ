@@ -2,6 +2,7 @@
 
 #include <array>
 #include <juce_core/juce_core.h>
+#include "Circuits.h"
 #include "FactoryPresets.h"
 
 // "Surprise me" (the die): makes a new sound at random, but always a musical one in LAPiZ's style. It picks a
@@ -155,6 +156,24 @@ namespace Surprise
             default: break;
         }
 
+        // The filter circuit: the Ladder, fat and round, suits basses and leads most. They get the full four stages (steep);
+        // pads and textures keep the gentler two, so their many copies stay soft and open.
+        const float ladderChance = kind == bass ? 0.55f : kind == lead ? 0.45f : kind == pluck || kind == arp ? 0.35f
+                                 : kind == bell ? 0.0f : 0.25f;
+        const bool ladderCircuit = chance (ladderChance);
+        if (ladderCircuit)
+        {
+            set ("circuit", (float) Circuits::ladder);
+            if (! slow)
+            {
+                set ("filterSlope", 1.0f);
+                // Four stages cut harder above the cutoff, so it opens a little further to keep the same brightness.
+                for (auto& [id, value] : sound.settings)
+                    if (id == "cutoff")
+                        value = std::min (value * 1.5f, 12000.0f);
+            }
+        }
+
         if (voices > 1)
         {
             set ("unisonVoices", (float) voices);
@@ -243,6 +262,8 @@ namespace Surprise
             volume *= 0.88f; // a hard key strike with a few copies can peak high
         if (kind == lead)
             volume *= 0.9f;  // the same for a lead's start, with copies and an echo
+        if (ladderCircuit && slow)
+            volume *= 1.2f; // the Ladder's saturation rounds off a stack of copies, so it needs a little more level
         if (kind == bass)
             volume = 1.0f;  // basses are filtered dark, so they need more level to sit with the rest
         set ("volume", volume);

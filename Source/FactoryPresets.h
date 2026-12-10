@@ -28,6 +28,7 @@ namespace FactoryPresets
 
     // Positions in the lists, as named in Lfo.h and the processor.
     inline constexpr float lowPass = 0, highPass = 1, bandPass = 2;
+    inline constexpr float ladderCircuit = 1; // the "circuit" setting (Circuits.h); Clean is 0, the default
     inline constexpr float lfoSine = 0, lfoTriangle = 1, lfoSawDown = 2, lfoSawUp = 3, lfoSquare = 4, lfoRandom = 5;
     inline constexpr float toBrightness = 0, toWaveShape = 1, toVolume = 2, toPitch = 3;
     inline constexpr float div1_1 = 1, div1_2 = 4, div1_4D = 6, div1_4 = 7, div1_8D = 9, div1_8 = 10,
@@ -275,6 +276,13 @@ namespace FactoryPresets
                 { "chorusOn", 1.0f }, { "chorusDepth", 0.35f }, { "chorusMix", 0.5f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.9f }, { "reverbDamping", 0.7f }, { "reverbMix", 0.5f },
                 { "tapeOn", 1.0f }, { "tapeWarmth", 0.85f }, { "tapeWobble", 0.3f }, { "tapeHiss", 0.12f } } },
+            // On the Ladder circuit (vintage transistor ladder filter): warm and round.
+            { "Pad", "Vintage Strings", softSaw,
+              { { "position", 0.5f }, { "attack", 0.7f }, { "decay", 1.2f }, { "sustain", 0.85f }, { "release", 2.0f }, { "volume", 0.67f }, { "analog", 0.6f },
+                { "cutoff", 2200.0f }, { "resonance", 0.25f }, { "circuit", ladderCircuit },
+                { "unisonVoices", 5.0f }, { "unisonDetune", 0.3f }, { "unisonWidth", 0.9f },
+                { "chorusOn", 1.0f }, { "chorusDepth", 0.5f }, { "chorusMix", 0.45f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.8f }, { "reverbDamping", 0.5f }, { "reverbMix", 0.35f } } },
 
             // ---- Arp ----
             // Short notes made for arpeggios (FL's arpeggiator is in the Channel settings, Misc tab).
@@ -491,6 +499,12 @@ namespace FactoryPresets
                 { "cutoff", 6500.0f }, { "lowCut", 300.0f },
                 { "delayOn", 1.0f }, { "delayDivision", div1_4D }, { "delayFeedback", 0.45f }, { "delayMix", 0.25f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.85f }, { "reverbDamping", 0.4f }, { "reverbMix", 0.4f } } },
+            { "Pluck", "Rubber Pluck", basicShapes,
+              { { "position", saw }, { "attack", 0.001f }, { "decay", 0.3f }, { "sustain", 0.0f }, { "release", 0.3f }, { "volume", 0.70f }, { "analog", 0.4f },
+                { "cutoff", 500.0f }, { "resonance", 0.7f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.5f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.18f }, { "fenvSustain", 0.0f },
+                { "delayOn", 1.0f }, { "delayDivision", div1_8D }, { "delayFeedback", 0.35f }, { "delayMix", 0.2f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.5f }, { "reverbMix", 0.2f } } },
 
             // ---- Keys ----
             { "Keys", "PWM Keys", pulseWidth,
@@ -705,6 +719,21 @@ namespace FactoryPresets
                 { "lfoTarget", toPitch }, { "lfoAmount", 0.015f }, { "lfoSync", 0.0f }, { "lfoRate", 5.5f },
                 { "delayOn", 1.0f }, { "delayDivision", div1_4D }, { "delayFeedback", 0.55f }, { "delayMix", 0.35f },
                 { "reverbOn", 1.0f }, { "reverbSize", 1.0f }, { "reverbMix", 0.5f } } },
+            { "Lead", "Vintage Lead", basicShapes,
+              { { "position", saw }, { "attack", 0.01f }, { "decay", 0.4f }, { "sustain", 0.8f }, { "release", 0.25f }, { "volume", 0.96f }, { "analog", 0.6f },
+                { "mono", 1.0f }, { "glide", 0.08f },
+                { "cutoff", 3000.0f }, { "resonance", 0.45f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.2f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.4f }, { "fenvSustain", 0.3f },
+                { "unisonVoices", 2.0f }, { "unisonDetune", 0.12f }, { "unisonWidth", 0.5f },
+                { "lfoTarget", toPitch }, { "lfoAmount", 0.008f }, { "lfoSync", 0.0f }, { "lfoRate", 5.2f },
+                { "delayOn", 1.0f }, { "delayDivision", div1_4D }, { "delayFeedback", 0.3f }, { "delayMix", 0.2f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.2f } } },
+            { "Lead", "Brass Swell", basicShapes,
+              { { "position", saw }, { "attack", 0.08f }, { "decay", 0.5f }, { "sustain", 0.8f }, { "release", 0.3f }, { "volume", 0.55f }, { "analog", 0.5f },
+                { "cutoff", 700.0f }, { "resonance", 0.2f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.4f }, { "fenvAttack", 0.12f }, { "fenvDecay", 0.6f }, { "fenvSustain", 0.4f }, { "fenvRelease", 0.3f },
+                { "unisonVoices", 3.0f }, { "unisonDetune", 0.15f }, { "unisonWidth", 0.7f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.25f } } },
 
             // ---- Texture ----
             { "Texture", "Whispering Wind", wavefold,
@@ -811,7 +840,7 @@ namespace FactoryPresets
                 { "tapeOn", 1.0f }, { "tapeWarmth", 0.8f }, { "tapeWobble", 0.05f }, { "tapeHiss", 0.0f } } },
             { "Bass", "Ladder Bass", basicShapes,
               { { "position", square }, { "attack", 0.003f }, { "decay", 0.4f }, { "sustain", 0.6f }, { "release", 0.15f }, { "volume", 1.00f }, { "analog", 1.0f }, { "mono", 1.0f }, { "glide", 0.12f }, { "sub", 0.3f },
-                { "cutoff", 500.0f }, { "resonance", 0.35f },
+                { "cutoff", 800.0f }, { "resonance", 0.35f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
                 { "fenvAmount", 0.25f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.4f }, { "fenvSustain", 0.3f }, { "fenvRelease", 0.2f },
                 { "tapeOn", 1.0f }, { "tapeWarmth", 0.7f }, { "tapeWobble", 0.03f }, { "tapeHiss", 0.0f } } },
             { "Bass", "Space Reese", basicShapes,
@@ -865,6 +894,16 @@ namespace FactoryPresets
               { { "position", 0.4f }, { "attack", 0.004f }, { "decay", 0.3f }, { "sustain", 0.7f }, { "release", 0.12f }, { "volume", 1.00f }, { "analog", 0.4f }, { "mono", 1.0f }, { "sub", 0.35f },
                 { "cutoff", 1100.0f }, { "lfoTarget", toWaveShape }, { "lfoAmount", 0.35f }, { "lfoSync", 0.0f }, { "lfoRate", 0.6f },
                 { "tapeOn", 1.0f }, { "tapeWarmth", 0.5f }, { "tapeWobble", 0.0f }, { "tapeHiss", 0.0f } } },
+            { "Bass", "Rubber Bass", basicShapes,
+              { { "position", square }, { "attack", 0.003f }, { "decay", 0.25f }, { "sustain", 0.5f }, { "release", 0.12f }, { "volume", 1.00f }, { "analog", 0.5f },
+                { "mono", 1.0f }, { "glide", 0.06f }, { "sub", 0.3f },
+                { "cutoff", 700.0f }, { "resonance", 0.65f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.45f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.2f }, { "fenvSustain", 0.1f } } },
+            { "Bass", "Deep Ladder", basicShapes,
+              { { "position", saw }, { "attack", 0.004f }, { "decay", 0.3f }, { "sustain", 0.9f }, { "release", 0.15f }, { "volume", 1.00f }, { "analog", 0.7f },
+                { "mono", 1.0f }, { "glide", 0.04f }, { "sub", 0.55f },
+                { "cutoff", 900.0f }, { "resonance", 0.3f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.2f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.3f }, { "fenvSustain", 0.2f } } },
 
         };
         return presets;
