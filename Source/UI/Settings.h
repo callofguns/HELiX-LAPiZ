@@ -141,11 +141,12 @@ namespace Settings
         file.saveIfNeeded();
     }
 
-    // Which view LAPiZ opens on: "play" (the preset library) or "edit" (the full synth).
+    // Which view LAPiZ opens on: "play" (the preset library), "chords" (the chord generator) or "edit" (the full synth).
     inline juce::String loadView()
     {
         juce::PropertiesFile file (fileOptions());
-        return file.getValue ("view", "play") == "edit" ? "edit" : "play";
+        const auto view = file.getValue ("view", "play");
+        return view == "edit" || view == "chords" ? view : "play";
     }
 
     inline void saveView (const juce::String& view)
@@ -166,6 +167,35 @@ namespace Settings
     {
         juce::PropertiesFile file (fileOptions());
         file.setValue ("rollKind", kind);
+        file.saveIfNeeded();
+    }
+
+    // The Chords page's choices: the mood (an index into Chords::moodNames, 0 is Any), the key (-1 is Any,
+    // else 0 = C to 11 = B) and how many chords (4 or 8).
+    inline int loadChordMood()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 6, file.getIntValue ("chordMood", 0));
+    }
+
+    inline int loadChordKey()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (-1, 11, file.getIntValue ("chordKey", -1));
+    }
+
+    inline int loadChordLength()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return file.getIntValue ("chordLength", 4) >= 8 ? 8 : 4;
+    }
+
+    inline void saveChordChoices (int mood, int key, int length)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("chordMood", mood);
+        file.setValue ("chordKey", key);
+        file.setValue ("chordLength", length);
         file.saveIfNeeded();
     }
 

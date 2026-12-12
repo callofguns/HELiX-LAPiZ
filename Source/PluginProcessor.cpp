@@ -204,6 +204,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
 void LapizAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     synth.setCurrentPlaybackSampleRate (sampleRate);
+    chordPlayer.reset();
     effects.prepare (sampleRate, samplesPerBlock);
     analogSaturator.prepare (sampleRate, samplesPerBlock);
     lowCutFilter.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, 2 });
@@ -327,6 +328,8 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     advanceLfoClock (buffer.getNumSamples());
     readWheels (midi);
+    songTempo.store (bpm);
+    chordPlayer.process (midi, buffer.getNumSamples(), getSampleRate(), bpm); // before the piano, so its keys light up
     synth.setMono (parameters.getRawParameterValue ("mono")->load() > 0.5f);
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
@@ -445,16 +448,72 @@ juce::AudioProcessorEditor* LapizAudioProcessor::createEditor()
 // The knobs are saved by the parameter tree. The wavetable is saved alongside it:
 // built-in and file tables by name or path, drawn tables with the drawings themselves.
 // Projects and preset files hold exactly the same thing.
+// The project keeps the sound and the chord progression you're working on. (A preset is only the sound, so
+// loading one never changes your chords.)
 void LapizAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = createStateXml())
+    {
+        if (hasProgression())
+            xml->addChildElement (Chords::toXml (getProgression()).release());
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void LapizAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
+        if (auto* chords = xml->getChildByName ("Chords"))
+        {
+            Chords::Progression p;
+            if (Chords::fromXml (*chords, p))
+            {
+                chordHistory = { p };
+                showProgression (0);
+            }
+            xml->removeChildElement (chords, true);
+        }
         applyStateXml (*xml);
+    }
+}
+
+//==============================================================================
+// Chord progressions
+
+void LapizAudioProcessor::rollProgression (Chords::Mood mood, int key, int length)
+{
+    rollProgression (surpriseRandom, mood, key, length);
+}
+
+void LapizAudioProcessor::rollProgression (juce::Random& random, Chords::Mood mood, int key, int length)
+{
+    // A new roll goes after the one you're on; any you'd gone back past are dropped, like undo.
+    if (chordPosition + 1 < (int) chordHistory.size())
+        chordHistory.erase (chordHistory.begin() + (chordPosition + 1), chordHistory.end());
+    chordHistory.push_back (Chords::make (random, mood, key, length));
+    if ((int) chordHistory.size() > maxProgressions)
+        chordHistory.erase (chordHistory.begin());
+    showProgression ((int) chordHistory.size() - 1);
+}
+
+void LapizAudioProcessor::backToProgression()
+{
+    if (canGoBackToProgression())
+        showProgression (chordPosition - 1);
+}
+
+void LapizAudioProcessor::forwardToProgression()
+{
+    if (canGoForwardToProgression())
+        showProgression (chordPosition + 1);
+}
+
+void LapizAudioProcessor::showProgression (int index)
+{
+    chordPosition = juce::jlimit (0, (int) chordHistory.size() - 1, index);
+    chordPlayer.setProgression (chordHistory[(size_t) chordPosition]);
+    sendChangeMessage();
 }
 
 std::unique_ptr<juce::XmlElement> LapizAudioProcessor::createStateXml()

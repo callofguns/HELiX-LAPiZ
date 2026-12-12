@@ -5,6 +5,7 @@
 #include "PluginProcessor.h"
 #include "Updater.h"
 #include "UI/AdvancedPage.h"
+#include "UI/ChordsPage.h"
 #include "UI/EffectsPage.h"
 #include "UI/LapizLookAndFeel.h"
 #include "UI/PianoKeyboard.h"
@@ -54,9 +55,10 @@ private:
     }
 };
 
-// Everything in the plugin window. The header has the preset bar, the Play / Edit switch and the settings button.
+// Everything in the plugin window. The header has the preset bar, the Play / Chords / Advanced switch and the settings button.
 //   Play: the preset library on the left and the Play page (the waves, Attack, Release and the quick cards).
-//   Edit: the full synth, on four tabs (Simple, Waves, Advanced, Effects) in a row under the header.
+//   Chords: the chord progression generator.
+//   Advanced: the full synth, on four tabs (Main, Waves, Movement, Effects) in a row under the header.
 // A piano keyboard and a help bar run along the bottom of both. It's always laid out at its design size
 // (1000 x 684); the editor below scales it to whatever size the window is.
 class LapizView : public juce::Component, private juce::ChangeListener
@@ -81,7 +83,8 @@ private:
     void registerHelp (juce::Component& component, const juce::String& text);
     enum class Page { simple, waves, advanced, effects };
     void showPage (Page page);
-    void showView (bool play); // Play (library) or Edit (the tabs)
+    enum class View { play, chords, advanced };
+    void showView (View view); // Play (library), Chords, or Advanced (the tabs)
     void setHelpText (const juce::String& text);
     void showSettingsMenu();
     void setLook (Theme::Look look);
@@ -107,8 +110,8 @@ private:
     juce::String helpText;
 
     juce::TextButton simpleTab { "Main" }, wavesTab { "Waves" }, advancedTab { "Movement" }, effectsTab { "Effects" };
-    juce::TextButton playButton { "Play" }, editButton { "Advanced" };
-    bool playing = true;
+    juce::TextButton playButton { "Play" }, chordsButton { "Chords" }, editButton { "Advanced" };
+    View view = View::play;
     PresetBar presetBar;
     SettingsButton settingsButton;
     SimplePage simplePage;
@@ -117,6 +120,7 @@ private:
     EffectsPage effectsPage;
     PresetLibrary library;
     PlayPage playPage;
+    ChordsPage chordsPage;
     WheelControl bendWheel, modWheel;
     PianoKeyboard keyboard;
     FocusRing focusRing;
