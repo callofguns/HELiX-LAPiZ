@@ -103,8 +103,14 @@ public:
     // the ones you rolled before it are kept while LAPiZ is open, so you can go back to one. Call from the interface.
     bool hasProgression() const { return chordPosition >= 0; }
     const Chords::Progression& getProgression() const { return chordHistory[(size_t) juce::jmax (0, chordPosition)]; }
-    void rollProgression (Chords::Mood mood, int key, int length);
-    void rollProgression (juce::Random& random, Chords::Mood mood, int key, int length);
+    // A new roll keeps the kind of line you have (a melody or a bassline) and rolls a new one for it.
+    void rollProgression (Chords::Mood mood, int key, int length, Chords::Style style = Chords::Style::block);
+    void rollProgression (juce::Random& random, Chords::Mood mood, int key, int length, Chords::Style style = Chords::Style::block);
+    // Plays the progression you're on in another style (block, pulse, strum or arp); the chords stay the same.
+    void setProgressionStyle (Chords::Style style);
+    // Rolls a new melody or bassline for the progression you're on, or takes it away (Line::none).
+    void rollLine (Chords::Line kind);
+    void rollLine (juce::Random& random, Chords::Line kind);
     bool canGoBackToProgression() const    { return chordPosition > 0; }
     bool canGoForwardToProgression() const { return chordPosition + 1 < (int) chordHistory.size(); }
     void backToProgression();

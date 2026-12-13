@@ -2,31 +2,38 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "Chords.h"
 
-// Plays a chord progression on LAPiZ's own sound, so you can hear it before dragging it into FL Studio.
-// The interface hands over the notes and asks it to play, stop or play one chord; the audio thread adds the notes
-// to the MIDI it plays, at the song's tempo, a bar per chord. The notes light up on the piano too.
-// Everything the audio thread touches is fixed-size and swapped in without waiting, so it never blocks or allocates.
+// Plays a chord progression (in its style, with its melody or bassline) on LAPiZ's own sound, so you can hear it
+// before dragging it into FL Studio. The interface hands over the notes and asks it to play, stop or play one
+// chord; the audio thread adds the notes to the MIDI it plays, at the song's tempo, a bar per chord. The notes light
+// up on the piano too. Everything the audio thread touches is fixed-size and swapped in without waiting, so it
+// never blocks or allocates.
 class ChordPlayer
 {
 public:
+    static constexpr int maxEvents = 1024;
+
     // ---- From the interface ----
 
     void setProgression (const Chords::Progression& p)
     {
-        Notes fresh {};
-        fresh.numChords = juce::jmin ((int) p.chords.size(), Chords::maxChords);
-        for (int c = 0; c < fresh.numChords; ++c)
+        auto fresh = std::make_unique<Notes>();
+        fresh->numChords = juce::jmin ((int) p.chords.size(), Chords::maxChords);
+        // The chords on MIDI channel 1 and the line on channel 2, so a melody note that matches a chord note never
+        // cuts it short.
+        auto add = [&fresh] (const std::vector<Chords::Note>& from, int channel)
         {
-            const auto& notes = p.chords[(size_t) c].notes;
-            fresh.counts[(size_t) c] = juce::jmin ((int) notes.size(), Chords::maxNotes);
-            for (int n = 0; n < fresh.counts[(size_t) c]; ++n)
-                fresh.notes[(size_t) c][(size_t) n] = notes[(size_t) n];
-        }
+            for (const auto& n : from)
+                if (fresh->count < maxEvents && n.start < fresh->numChords * (double) Chords::beatsPerChord)
+                    fresh->events[(size_t) fresh->count++] = { n.start, n.end(), n.note, juce::jlimit (1, 127, n.velocity), channel };
+        };
+        add (Chords::chordNotes (p), 1);
+        add (p.lineNotes, 2);
         const juce::SpinLock::ScopedLockType lock (pendingLock);
-        pending = fresh;
+        pending = *fresh;
         pendingVersion.fetch_add (1);
     }
 
@@ -40,7 +47,7 @@ public:
 
     // ---- From the audio thread ----
 
-    // Adds this block's chord notes to `midi`. bpm is the song's tempo (or 120 when there's none).
+    // Adds this block's notes to `midi`. bpm is the song's tempo (or 120 when there's none).
     void process (juce::MidiBuffer& midi, int numSamples, double sampleRate, double bpm)
     {
         if (pendingVersion.load() != version)
@@ -48,16 +55,20 @@ public:
             const juce::SpinLock::ScopedTryLockType lock (pendingLock);
             if (lock.isLocked())
             {
-                // New chords while one plays: the old notes stop, and the same chord starts again from the new notes.
-                const bool wasSounding = current >= 0;
-                if (wasSounding)
-                    endChord (midi, 0);
+                // New notes while playing: the old ones stop, and whatever the new ones have sounding right now starts.
+                allOff (midi, 0);
                 notes = pending;
                 version = pendingVersion.load();
-                if (wasSounding && current < notes.numChords)
-                    startChord (midi, 0, current);
-                else if (wasSounding)
-                    finish();
+                if (playing)
+                {
+                    endBeat = juce::jmin (endBeat, notes.numChords * (double) Chords::beatsPerChord);
+                    if (beat >= endBeat)
+                        finish();
+                    else
+                        for (int e = 0; e < notes.count; ++e)
+                            if (notes.events[(size_t) e].start < beat && notes.events[(size_t) e].end > beat)
+                                noteOn (midi, 0, e);
+                }
             }
         }
 
@@ -65,85 +76,94 @@ public:
         if (command != 0)
         {
             const int what = command / 100, index = command % 100;
-            if (current >= 0)
-                endChord (midi, 0);
+            allOff (midi, 0);
             finish();
             if ((what == playFrom || what == playSingle) && index >= 0 && index < notes.numChords)
             {
-                single = what == playSingle;
+                const bool single = what == playSingle;
+                beat = index * (double) Chords::beatsPerChord;
+                endBeat = single ? beat + Chords::beatsPerChord : notes.numChords * (double) Chords::beatsPerChord;
+                playing = true;
                 playingAll.store (! single);
-                startChord (midi, 0, index);
+                playingChord.store (index);
             }
         }
 
-        if (current < 0)
+        if (! playing || numSamples <= 0)
             return;
 
-        const double samplesPerChord = Chords::beatsPerChord * 60.0 / juce::jlimit (20.0, 999.0, bpm) * sampleRate;
-        int position = 0;
-        while (position < numSamples)
+        const double beatsPerSample = juce::jlimit (20.0, 999.0, bpm) / 60.0 / sampleRate;
+        const double blockEnd = beat + numSamples * beatsPerSample;
+        auto sampleAt = [&] (double b) { return juce::jlimit (0, numSamples - 1, (int) std::floor ((b - beat) / beatsPerSample)); };
+
+        // Notes ending in this block stop first, then the ones starting in it begin, then any of those short
+        // enough to end in it too.
+        for (int e = 0; e < notes.count; ++e)
+            if (sounding[(size_t) e] && juce::jmin (notes.events[(size_t) e].end, endBeat) < blockEnd)
+                noteOff (midi, sampleAt (juce::jmin (notes.events[(size_t) e].end, endBeat)), e);
+        for (int e = 0; e < notes.count; ++e)
         {
-            const double left = samplesPerChord - samplesIntoChord;
-            if (left > (double) (numSamples - position))
+            const auto& ev = notes.events[(size_t) e];
+            if (! sounding[(size_t) e] && ev.start >= beat && ev.start < blockEnd && ev.start < endBeat)
             {
-                samplesIntoChord += (double) (numSamples - position);
-                break;
+                const int on = sampleAt (ev.start);
+                noteOn (midi, on, e);
+                if (juce::jmin (ev.end, endBeat) < blockEnd)
+                    noteOff (midi, juce::jmax (on, sampleAt (juce::jmin (ev.end, endBeat))), e);
             }
-            position += juce::jmax (0, (int) std::ceil (left));
-            const int at = juce::jmin (position, numSamples - 1);
-            endChord (midi, at);
-            const int next = current + 1;
-            if (single || next >= notes.numChords)
-            {
-                finish();
-                return;
-            }
-            startChord (midi, at, next);
         }
+
+        beat = blockEnd;
+        if (beat >= endBeat)
+        {
+            allOff (midi, numSamples - 1);
+            finish();
+            return;
+        }
+        playingChord.store (juce::jlimit (0, notes.numChords - 1, (int) (beat / Chords::beatsPerChord)));
     }
 
     // Lets go of everything at once (when playback is reset).
     void reset()
     {
-        current = -1;
-        playingChord.store (-1);
-        playingAll.store (false);
+        sounding.fill (false);
+        finish();
     }
 
 private:
+    struct Event { double start = 0.0, end = 0.0; int note = 60, velocity = 84, channel = 1; };
     struct Notes
     {
-        int numChords = 0;
-        std::array<int, Chords::maxChords> counts {};
-        std::array<std::array<int, Chords::maxNotes>, Chords::maxChords> notes {};
+        int numChords = 0, count = 0;
+        std::array<Event, maxEvents> events {};
     };
 
     enum { playFrom = 1, playSingle = 2, stopNow = 3 };
     static int encode (int what, int index) { return what * 100 + juce::jlimit (0, 99, index); }
 
-    void startChord (juce::MidiBuffer& midi, int at, int index)
+    void noteOn (juce::MidiBuffer& midi, int at, int e)
     {
-        current = index;
-        samplesIntoChord = 0.0;
-        playingChord.store (index);
-        for (int n = 0; n < notes.counts[(size_t) index]; ++n)
-        {
-            sounding[(size_t) n] = notes.notes[(size_t) index][(size_t) n];
-            midi.addEvent (juce::MidiMessage::noteOn (1, sounding[(size_t) n], n == 0 ? 0.78f : 0.7f), at);
-        }
-        numSounding = notes.counts[(size_t) index];
+        const auto& ev = notes.events[(size_t) e];
+        midi.addEvent (juce::MidiMessage::noteOn (ev.channel, ev.note, (juce::uint8) ev.velocity), at);
+        sounding[(size_t) e] = true;
     }
 
-    void endChord (juce::MidiBuffer& midi, int at)
+    void noteOff (juce::MidiBuffer& midi, int at, int e)
     {
-        for (int n = 0; n < numSounding; ++n)
-            midi.addEvent (juce::MidiMessage::noteOff (1, sounding[(size_t) n]), at);
-        numSounding = 0;
+        midi.addEvent (juce::MidiMessage::noteOff (notes.events[(size_t) e].channel, notes.events[(size_t) e].note), at);
+        sounding[(size_t) e] = false;
+    }
+
+    void allOff (juce::MidiBuffer& midi, int at)
+    {
+        for (int e = 0; e < notes.count; ++e)
+            if (sounding[(size_t) e])
+                noteOff (midi, at, e);
     }
 
     void finish()
     {
-        current = -1;
+        playing = false;
         playingChord.store (-1);
         playingAll.store (false);
     }
@@ -158,9 +178,7 @@ private:
     // Audio thread only.
     Notes notes;
     int version = 0;
-    int current = -1;
-    bool single = false;
-    double samplesIntoChord = 0.0;
-    std::array<int, Chords::maxNotes> sounding {};
-    int numSounding = 0;
+    bool playing = false;
+    double beat = 0.0, endBeat = 0.0;
+    std::array<bool, maxEvents> sounding {};
 };

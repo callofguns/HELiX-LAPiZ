@@ -481,20 +481,45 @@ void LapizAudioProcessor::setStateInformation (const void* data, int sizeInBytes
 //==============================================================================
 // Chord progressions
 
-void LapizAudioProcessor::rollProgression (Chords::Mood mood, int key, int length)
+void LapizAudioProcessor::rollProgression (Chords::Mood mood, int key, int length, Chords::Style style)
 {
-    rollProgression (surpriseRandom, mood, key, length);
+    rollProgression (surpriseRandom, mood, key, length, style);
 }
 
-void LapizAudioProcessor::rollProgression (juce::Random& random, Chords::Mood mood, int key, int length)
+void LapizAudioProcessor::rollProgression (juce::Random& random, Chords::Mood mood, int key, int length, Chords::Style style)
 {
+    const auto line = hasProgression() ? getProgression().line : Chords::Line::none;
+    auto fresh = Chords::make (random, mood, key, length, style);
+    Chords::rollLine (random, fresh, line);
+
     // A new roll goes after the one you're on; any you'd gone back past are dropped, like undo.
     if (chordPosition + 1 < (int) chordHistory.size())
         chordHistory.erase (chordHistory.begin() + (chordPosition + 1), chordHistory.end());
-    chordHistory.push_back (Chords::make (random, mood, key, length));
+    chordHistory.push_back (std::move (fresh));
     if ((int) chordHistory.size() > maxProgressions)
         chordHistory.erase (chordHistory.begin());
     showProgression ((int) chordHistory.size() - 1);
+}
+
+void LapizAudioProcessor::setProgressionStyle (Chords::Style style)
+{
+    if (! hasProgression() || style == Chords::Style::any)
+        return;
+    chordHistory[(size_t) chordPosition].style = style;
+    showProgression (chordPosition);
+}
+
+void LapizAudioProcessor::rollLine (Chords::Line kind)
+{
+    rollLine (surpriseRandom, kind);
+}
+
+void LapizAudioProcessor::rollLine (juce::Random& random, Chords::Line kind)
+{
+    if (! hasProgression())
+        return;
+    Chords::rollLine (random, chordHistory[(size_t) chordPosition], kind);
+    showProgression (chordPosition);
 }
 
 void LapizAudioProcessor::backToProgression()

@@ -8,17 +8,33 @@
 class DieButton : public juce::Button
 {
 public:
-    explicit DieButton (const juce::String& text) : juce::Button (text) { setTitle (text); }
+    // A quiet one is tinted and outlined in the Sound color instead of filled, for a second roll button next to
+    // the main one.
+    explicit DieButton (const juce::String& text, bool quietLook = false) : juce::Button (text), quiet (quietLook) { setTitle (text); }
+
+    void setText (const juce::String& text) { setName (text); setTitle (text); repaint(); }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const auto& p = Theme::get();
         const auto r = getLocalBounds().toFloat();
-        auto fill = p.sound;
-        if (down)             fill = fill.darker (0.15f);
-        else if (highlighted) fill = fill.brighter (0.12f);
-        g.setColour (fill);
-        Theme::fillSquircle (g, r, 9.0f);
+        if (! isEnabled())
+            g.setOpacity (0.4f);
+        if (quiet)
+        {
+            g.setColour (p.sound.withAlpha (down ? 0.26f : highlighted ? 0.2f : 0.12f));
+            Theme::fillSquircle (g, r.reduced (0.5f), 9.0f);
+            g.setColour (p.sound);
+            Theme::strokeSquircle (g, r.reduced (0.75f), 9.0f, 1.5f);
+        }
+        else
+        {
+            auto fill = p.sound;
+            if (down)             fill = fill.darker (0.15f);
+            else if (highlighted) fill = fill.brighter (0.12f);
+            g.setColour (fill);
+            Theme::fillSquircle (g, r, 9.0f);
+        }
 
         // The die, showing five, then the words, centered together.
         const auto font = Theme::bold (15.0f);
@@ -27,7 +43,7 @@ public:
         const float textWidth = juce::GlyphArrangement::getStringWidth (font, text);
         const float x = r.getCentreX() - (dieSize + gap + textWidth) * 0.5f;
         const auto face = juce::Rectangle<float> (x, r.getCentreY() - dieSize * 0.5f, dieSize, dieSize);
-        g.setColour (p.onAccent);
+        g.setColour (quiet ? p.ink : p.onAccent);
         Theme::strokeSquircle (g, face.reduced (0.9f), 4.5f, 1.8f);
         const float pip = 3.4f, offset = dieSize * 0.25f;
         for (auto [dx, dy] : { std::pair { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } })
@@ -36,6 +52,9 @@ public:
         g.setFont (font);
         g.drawText (text, juce::Rectangle<float> (face.getRight() + gap, r.getY(), textWidth + 4.0f, r.getHeight()), juce::Justification::centredLeft);
     }
+
+private:
+    const bool quiet;
 };
 
 // A button that opens a menu: shows the current choice, with a small arrow to say it's a menu.

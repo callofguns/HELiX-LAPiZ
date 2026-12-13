@@ -412,7 +412,7 @@ static int saveWavesSnapshot (const juce::File& file)
 }
 
 // LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
-//                [preset=<name>] [size=<percent>]:
+//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
 static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& options)
 {
@@ -455,8 +455,16 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     if (options.contains ("chords"))
     {
         // A progression, with its second chord playing (lit on the piano below).
+        // style=<Block|Pulse|Strum|Arp> plays it in that style; line=melody or line=bassline adds a line.
         juce::Random random (11);
-        processor.rollProgression (random, Chords::Mood::dreamy, 9, 4);
+        auto style = Chords::Style::block;
+        for (auto& option : options)
+            for (int st = 1; st < (int) Chords::styleNames.size(); ++st)
+                if (option.equalsIgnoreCase (juce::String ("style=") + Chords::styleNames[(size_t) st]))
+                    style = (Chords::Style) st;
+        processor.rollProgression (random, Chords::Mood::dreamy, 9, 4, style);
+        if (options.contains ("line=melody"))   processor.rollLine (random, Chords::Line::melody);
+        if (options.contains ("line=bassline")) processor.rollLine (random, Chords::Line::bassline);
         for (int n : processor.getProgression().chords[1].notes)
             processor.getKeyboardState().noteOn (1, n, 0.8f);
     }
@@ -2525,6 +2533,246 @@ int main (int argc, char** argv)
             for (int n = 0; n < 128; ++n)
                 clean = clean && ! processor.getKeyboardState().isNoteOn (1, n);
             check (clean, "rolling new chords while they play leaves no notes stuck");
+        }
+
+        // ---- Styles ----
+        {
+            juce::Random random (31);
+            bool blockOk = true, pulseOk = true, strumOk = true, arpOk = true, inChordOk = true, inBarOk = true;
+            for (int roll = 0; roll < 40; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, roll % 2 == 0 ? 4 : 8);
+                for (int st = 1; st < (int) styleNames.size(); ++st)
+                {
+                    p.style = (Style) st;
+                    const auto notes = chordNotes (p);
+                    for (size_t i = 0; i < p.chords.size(); ++i)
+                    {
+                        const auto& c = p.chords[i];
+                        const double bar = 4.0 * (double) i;
+                        std::vector<Note> mine;
+                        for (const auto& n : notes)
+                            if (n.start >= bar && n.start < bar + 4.0)
+                                mine.push_back (n);
+                        std::set<double> onsets;
+                        for (const auto& n : mine)
+                        {
+                            onsets.insert (std::round (n.start * 1000.0) / 1000.0);
+                            inChordOk = inChordOk && std::find (c.notes.begin(), c.notes.end(), n.note) != c.notes.end();
+                            inBarOk = inBarOk && n.length > 0.0 && n.end() <= bar + 4.0 + 1.0e-9 && n.velocity >= 1 && n.velocity <= 127;
+                        }
+                        if (p.style == Style::block)
+                            blockOk = blockOk && mine.size() == c.notes.size() && onsets.size() == 1;
+                        if (p.style == Style::pulse)
+                            pulseOk = pulseOk && onsets.size() == 8;
+                        if (p.style == Style::strum)
+                            strumOk = strumOk && onsets.size() > (size_t) 6; // six strums, each rolled across its notes
+                        if (p.style == Style::arp)
+                        {
+                            // One note at a time above the bass, and every note of the chord gets its turn.
+                            std::vector<Note> upper;
+                            for (const auto& n : mine)
+                                if (n.note != c.notes.front())
+                                    upper.push_back (n);
+                            std::sort (upper.begin(), upper.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+                            for (size_t k = 1; k < upper.size(); ++k)
+                                arpOk = arpOk && upper[k - 1].end() <= upper[k].start + 1.0e-9;
+                            std::set<int> played;
+                            for (const auto& n : upper)
+                                played.insert (n.note);
+                            arpOk = arpOk && played.size() == c.notes.size() - 1;
+                        }
+                    }
+                }
+            }
+            check (blockOk, "Block holds each chord for its bar");
+            check (pulseOk, "Pulse plays each chord in eighths");
+            check (strumOk, "Strum rolls through each chord's notes, six strums a bar");
+            check (arpOk, "Arp plays the notes above the bass one at a time, and every one of them");
+            check (inChordOk && inBarOk, "every style plays only the chord's own notes, inside its bar");
+
+            // Any style picks every style over many rolls; a specific one is kept.
+            std::set<int> stylesSeen;
+            for (int roll = 0; roll < 60; ++roll)
+                stylesSeen.insert ((int) make (random, Mood::any, anyKey, 4, Style::any).style);
+            check (stylesSeen.size() == styleNames.size() - 1 && make (random, Mood::any, anyKey, 4, Style::arp).style == Style::arp,
+                   "Any style picks among all the styles, and a picked style is kept");
+
+            // The MIDI file has every note of the style, in time.
+            auto p = make (random, Mood::happy, 2, 4, Style::strum);
+            const auto expected = chordNotes (p);
+            const auto midi = toMidi (p, 120.0);
+            int ons = 0;
+            bool timesOk = true;
+            const auto* track = midi.getTrack (0);
+            for (int e = 0; track != nullptr && e < track->getNumEvents(); ++e)
+            {
+                const auto& m = track->getEventPointer (e)->message;
+                if (! m.isNoteOn())
+                    continue;
+                bool found = false;
+                for (const auto& n : expected)
+                    found = found || (n.note == m.getNoteNumber() && std::abs (n.start * ticksPerBeat - m.getTimeStamp()) < 1.0);
+                timesOk = timesOk && found;
+                ++ons;
+            }
+            check (ons == (int) expected.size() && timesOk, "the MIDI file plays the chords in their style, every note in its place");
+        }
+
+        // ---- Melodies and basslines ----
+        {
+            juce::Random random (57);
+            bool rangeOk = true, monoOk = true, strongOk = true, endOk = true, scaleOk = true, timeOk = true;
+            int scaleNotes = 0, allNotes = 0;
+            for (int roll = 0; roll < 60; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, roll % 3 == 0 ? 8 : 4);
+                rollLine (random, p, Line::melody);
+                const auto& m = p.lineNotes;
+                if (m.empty())
+                {
+                    rangeOk = false;
+                    continue;
+                }
+                for (size_t k = 0; k < m.size(); ++k)
+                {
+                    const auto& n = m[k];
+                    const auto& chord = p.chords[(size_t) juce::jlimit (0, (int) p.chords.size() - 1, (int) (n.start / 4.0))];
+                    rangeOk = rangeOk && n.note >= melodyLow && n.note <= melodyHigh;
+                    timeOk = timeOk && n.start >= 0.0 && n.end() <= totalBeats (p) + 1.0e-9;
+                    if (k > 0)
+                        monoOk = monoOk && m[k - 1].end() <= n.start + 1.0e-9;
+                    const double inBar = std::fmod (n.start, 4.0);
+                    if (inBar == 0.0 || inBar == 2.0)
+                        strongOk = strongOk && inChord (n.note, chord);
+                    ++allNotes;
+                    if (inScale (n.note, p) || inChord (n.note, chord))
+                        ++scaleNotes;
+                }
+                endOk = endOk && inChord (m.back().note, p.chords.back()) && m.back().end() > totalBeats (p) - 1.0;
+            }
+            scaleOk = scaleNotes == allNotes;
+            check (rangeOk && timeOk, "melodies sit above the chords, inside the progression");
+            check (monoOk, "a melody plays one note at a time");
+            check (strongOk, "melodies land on a note of the chord on beats 1 and 3");
+            check (scaleOk, "every melody note is in the key or in its chord");
+            check (endOk, "melodies end on a note of the last chord, held");
+
+            // Basslines: low, one note at a time, the chord's root on every downbeat.
+            bool bassRange = true, bassMono = true, bassRoots = true;
+            for (int roll = 0; roll < 60; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, 4);
+                rollLine (random, p, Line::bassline);
+                const auto& b = p.lineNotes;
+                for (size_t k = 0; k < b.size(); ++k)
+                {
+                    bassRange = bassRange && b[k].note >= bassLow && b[k].note <= bassHigh;
+                    if (k > 0)
+                        bassMono = bassMono && b[k - 1].end() <= b[k].start + 1.0e-9;
+                    if (std::fmod (b[k].start, 4.0) == 0.0)
+                        bassRoots = bassRoots && b[k].note % 12 == p.chords[(size_t) (b[k].start / 4.0)].root;
+                }
+                bassRoots = bassRoots && b.size() >= p.chords.size();
+            }
+            check (bassRange && bassMono, "basslines are low and play one note at a time");
+            check (bassRoots, "basslines play each chord's root on its downbeat");
+
+            // With a bassline the chords leave the low root to it; with a melody they keep it.
+            auto p = make (random, Mood::happy, 0, 4);
+            rollLine (random, p, Line::bassline);
+            bool noLowRoot = true;
+            for (const auto& n : chordNotes (p))
+                noLowRoot = noLowRoot && n.note >= 48;
+            rollLine (random, p, Line::melody);
+            bool lowRoot = false;
+            for (const auto& n : chordNotes (p))
+                lowRoot = lowRoot || n.note < 48;
+            check (noLowRoot && lowRoot, "a bassline takes over the low end from the chords; a melody doesn't");
+
+            // Lines vary, and the line's MIDI file holds just the line.
+            juce::StringArray lines;
+            for (int roll = 0; roll < 20; ++roll)
+            {
+                rollLine (random, p, Line::melody);
+                juce::String text;
+                for (const auto& n : p.lineNotes)
+                    text << n.note << "@" << n.start << " ";
+                lines.addIfNotAlreadyThere (text);
+            }
+            const auto lineMidi = lineToMidi (p, 100.0);
+            int lineOns = 0;
+            for (int e = 0; lineMidi.getTrack (0) != nullptr && e < lineMidi.getTrack (0)->getNumEvents(); ++e)
+                lineOns += lineMidi.getTrack (0)->getEventPointer (e)->message.isNoteOn() ? 1 : 0;
+            check (lines.size() >= 18 && lineOns == (int) p.lineNotes.size() && fileName (p, true).startsWith ("LAPiZ Melody"),
+                   "every melody roll is different, and the melody saves as a MIDI file of its own");
+
+            // Style and line come back with the project; Remove takes the line away.
+            p.style = Style::pulse;
+            Progression back;
+            const bool read = fromXml (*toXml (p), back);
+            bool same = read && back.style == Style::pulse && back.line == Line::melody && back.lineNotes.size() == p.lineNotes.size();
+            for (size_t k = 0; same && k < p.lineNotes.size(); ++k)
+                same = back.lineNotes[k].note == p.lineNotes[k].note && std::abs (back.lineNotes[k].start - p.lineNotes[k].start) < 1.0e-6;
+            rollLine (random, p, Line::none);
+            check (same && p.lineNotes.empty() && p.line == Line::none, "the style and the line are saved with the project, and the line can be removed");
+
+            // Older projects (no style, no line) open as held chords.
+            auto old = toXml (make (random));
+            old->removeAttribute ("style");
+            old->removeAttribute ("line");
+            Progression oldBack;
+            check (fromXml (*old, oldBack) && oldBack.style == Style::block && oldBack.line == Line::none,
+                   "projects from before styles open as held chords");
+        }
+
+        // The processor: a new roll keeps the line, the style menu restyles what you have, and Play plays the line
+        // on channel 2 so it never cuts a chord note short.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            juce::Random random (91);
+            processor.rollProgression (random, Mood::chill, 4, 4, Style::block);
+            processor.rollLine (random, Line::melody);
+            const auto firstChords = processor.getProgression().chords.size();
+            processor.setProgressionStyle (Style::arp);
+            const bool restyled = processor.getProgression().style == Style::arp && processor.getProgression().chords.size() == firstChords
+                                  && processor.getProgressionCount() == 1;
+            processor.rollProgression (random, Mood::chill, 4, 4, Style::pulse);
+            const bool keptLine = processor.getProgression().line == Line::melody && ! processor.getProgression().lineNotes.empty()
+                                  && processor.getProgression().style == Style::pulse;
+            processor.backToProgression();
+            const bool historyOk = processor.getProgression().style == Style::arp && processor.getProgression().line == Line::melody;
+            check (restyled && keptLine && historyOk, "a new style changes the progression you have; new rolls keep your melody");
+
+            auto& player = processor.getChordPlayer();
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            int chordOns = 0, lineOns = 0;
+            bool lineOnLineChannel = true;
+            player.playAll();
+            const int blocks = (int) (8.5 * testSampleRate) / blockSize; // 4 bars at 120 is 8 s
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (const auto meta : midi)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.isNoteOn())
+                        (m.getChannel() == 2 ? lineOns : chordOns)++;
+                }
+            }
+            int expectedLine = 0;
+            for (const auto& n : processor.getProgression().lineNotes)
+                expectedLine += n.start < 16.0 ? 1 : 0;
+            bool allOff = true;
+            for (int n = 0; n < 128; ++n)
+                allOff = allOff && ! processor.getKeyboardState().isNoteOnForChannels (0xffff, n);
+            lineOnLineChannel = lineOns == expectedLine;
+            check (chordOns == (int) chordNotes (processor.getProgression()).size() && lineOnLineChannel && allOff && player.getPlayingChord() == -1,
+                   "Play plays every note of the style and the melody, on time, and lets go of them all at the end");
         }
     }
 
