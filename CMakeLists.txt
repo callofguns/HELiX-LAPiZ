@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.10.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.11.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,11 @@ target_sources(Lapiz PRIVATE
     Source/UI/EffectsPage.h
     Source/UI/PlayPage.cpp
     Source/UI/PlayPage.h
+    Source/UI/ChordsPage.cpp
+    Source/UI/ChordsPage.h
+    Source/UI/DieButton.h
+    Source/Chords.h
+    Source/ChordPlayer.h
     Source/UI/PresetLibrary.h
     Source/UI/Panel.h
     Source/UI/LfoView.h

@@ -8,6 +8,8 @@
 #include "Wheels.h"
 #include "LapizSynth.h"
 #include "Surprise.h"
+#include "Chords.h"
+#include "ChordPlayer.h"
 
 // Which wavetable is loaded, and where it came from.
 struct TableChoice
@@ -33,7 +35,7 @@ public:
     ~LapizAudioProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override { keyboardState.reset(); }
+    void releaseResources() override { keyboardState.reset(); chordPlayer.reset(); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -96,6 +98,21 @@ public:
     juce::File keepRoll();
     bool loadPresetFile (const juce::File& file);    // false if the file couldn't be read
     bool savePresetFile (const juce::File& file);    // false if the file couldn't be written
+
+    // The chord progression generator (Chords.h). The progression you're working on is kept with the project;
+    // the ones you rolled before it are kept while LAPiZ is open, so you can go back to one. Call from the interface.
+    bool hasProgression() const { return chordPosition >= 0; }
+    const Chords::Progression& getProgression() const { return chordHistory[(size_t) juce::jmax (0, chordPosition)]; }
+    void rollProgression (Chords::Mood mood, int key, int length);
+    void rollProgression (juce::Random& random, Chords::Mood mood, int key, int length);
+    bool canGoBackToProgression() const    { return chordPosition > 0; }
+    bool canGoForwardToProgression() const { return chordPosition + 1 < (int) chordHistory.size(); }
+    void backToProgression();
+    void forwardToProgression();
+    int getProgressionNumber() const { return chordPosition + 1; }
+    int getProgressionCount() const  { return (int) chordHistory.size(); }
+    ChordPlayer& getChordPlayer() { return chordPlayer; }
+    double getSongTempo() const { return songTempo.load(); } // for the MIDI file; 120 when the host doesn't say
 
     bool hasEditor() const override { return true; }
 
@@ -160,6 +177,13 @@ private:
     static constexpr int maxRolls = 100;
     void rememberRollChanges(); // before leaving a roll: keeps your changes to it
     void goToRoll (int index);
+
+    std::vector<Chords::Progression> chordHistory;
+    int chordPosition = -1;
+    static constexpr int maxProgressions = 100;
+    void showProgression (int index);
+    ChordPlayer chordPlayer;
+    std::atomic<double> songTempo { 120.0 };
 
     Lfo::Clock lfoClock;
     double lfoCycles = 0.0; // the shared LFO's position, in cycles

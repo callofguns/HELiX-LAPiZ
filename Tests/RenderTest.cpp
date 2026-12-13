@@ -2,6 +2,7 @@
 // Run it with: build\LapizTests_artefacts\Release\LapizTests.exe  (exit code 0 means all passed)
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <iostream>
 #include <functional>
@@ -410,7 +411,7 @@ static int saveWavesSnapshot (const juce::File& file)
     return juce::PNGImageFormat().writeImageToStream (image, out) ? 0 : 1;
 }
 
-// LapizTests.exe --window <file.png> [simple|waves|advanced|effects] [daylight] [2x] [surprise]
+// LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
 //                [preset=<name>] [size=<percent>]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
 static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& options)
@@ -451,9 +452,20 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
         juce::Random random (7);
         processor.loadSurprise (random);
     }
+    if (options.contains ("chords"))
+    {
+        // A progression, with its second chord playing (lit on the piano below).
+        juce::Random random (11);
+        processor.rollProgression (random, Chords::Mood::dreamy, 9, 4);
+        for (int n : processor.getProgression().chords[1].notes)
+            processor.getKeyboardState().noteOn (1, n, 0.8f);
+    }
+    else
+    {
     processor.getKeyboardState().noteOn (1, 60, 0.8f); // a C major chord held on the piano
     processor.getKeyboardState().noteOn (1, 64, 0.8f);
     processor.getKeyboardState().noteOn (1, 67, 0.8f);
+    }
 
     // The editor opens on the tab and look saved in the settings, so set those for the picture and put them back after.
     const auto previousPage = Settings::loadPage();
@@ -461,7 +473,7 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     const auto previousLook = Settings::loadLook();
     const auto previousScale = Settings::loadWindowScale();
     Settings::savePage (page);
-    Settings::saveView (options.contains ("play") ? "play" : "edit"); // "play" pictures the Play view
+    Settings::saveView (options.contains ("play") ? "play" : options.contains ("chords") ? "chords" : "edit"); // "play" pictures the Play view
     Settings::saveLook (daylight ? Theme::Look::daylight : Theme::Look::dark);
     Settings::saveWindowScale (1.0f);
 
@@ -2284,6 +2296,235 @@ int main (int argc, char** argv)
                 peak = std::max (peak, buffer.getMagnitude (0, blockSize));
             }
             check (std::isfinite (peak) && peak < 1.0f, "switching circuits during a note is smooth");
+        }
+    }
+
+    // ---- Chords: the chord progression generator ----
+    {
+        using namespace Chords;
+
+        // Every mood, both lengths, many seeds: the right number of chords, each one's notes are its own,
+        // the bass is its root and lowest, and everything sits in a sensible range.
+        bool shapesOk = true, moveSmoothly = true;
+        int worstJump = 0;
+        double totalMove = 0.0;
+        int moves = 0;
+        for (int m = 1; m < (int) moodNames.size(); ++m)
+            for (int length : lengths)
+                for (int seed = 1; seed <= 40; ++seed)
+                {
+                    juce::Random random (seed * 13 + m);
+                    const auto p = make (random, (Mood) m, anyKey, length);
+                    shapesOk = shapesOk && (int) p.chords.size() == length && p.mood == (Mood) m;
+                    for (size_t i = 0; i < p.chords.size(); ++i)
+                    {
+                        const auto& c = p.chords[i];
+                        std::vector<int> pcs;
+                        for (int interval : info (c.quality).intervals)
+                            pcs.push_back ((c.root + interval) % 12);
+                        shapesOk = shapesOk && c.notes.size() >= 4 && c.notes.front() % 12 == c.root
+                                   && c.notes.front() >= 28 && c.notes.front() <= 39 && chordName (c, p).isNotEmpty();
+                        for (size_t n = 1; n < c.notes.size(); ++n)
+                            shapesOk = shapesOk && c.notes[n] >= 48 && c.notes[n] <= 79 && c.notes[n] > c.notes.front()
+                                       && std::find (pcs.begin(), pcs.end(), c.notes[n] % 12) != pcs.end();
+                        if (i > 0)
+                        {
+                            // Each note of this chord, against the nearest note of the last one.
+                            const auto& before = p.chords[i - 1].notes;
+                            for (size_t n = 1; n < c.notes.size(); ++n)
+                            {
+                                int nearest = 99;
+                                for (size_t b = 1; b < before.size(); ++b)
+                                    nearest = std::min (nearest, std::abs (c.notes[n] - before[b]));
+                                worstJump = std::max (worstJump, nearest);
+                                totalMove += nearest;
+                                ++moves;
+                            }
+                        }
+                    }
+                }
+        // Most notes stay or step; an added color note (a 9th, say) can enter up to a 7th or so away.
+        moveSmoothly = worstJump <= 10 && totalMove / moves < 1.6;
+        std::cout << "Chords: notes move " << totalMove / moves << " semitones on average from one chord to the next, at most " << worstJump << std::endl;
+        check (shapesOk, "every rolled chord has the right notes, its root in the bass, in a good range");
+        check (moveSmoothly, "the chords are voiced so the notes move smoothly from one to the next");
+
+        // Rolls vary, and Any mood and Any key reach every mood and many keys.
+        {
+            juce::StringArray sequences;
+            std::set<int> moodsSeen, keysSeen;
+            juce::Random rolls (2024); // one generator for every roll, as the plugin keeps
+            for (int roll = 0; roll < 100; ++roll)
+            {
+                const auto p = make (rolls);
+                juce::String names;
+                for (const auto& c : p.chords)
+                    names << chordName (c, p) << " ";
+                sequences.addIfNotAlreadyThere (names);
+                moodsSeen.insert ((int) p.mood);
+                keysSeen.insert (p.key);
+            }
+            std::cout << "Chords: 100 rolls gave " << sequences.size() << " different progressions, moods " << moodsSeen.size() << " keys " << keysSeen.size() << std::endl;
+            check (sequences.size() >= 80 && moodsSeen.size() == moodNames.size() - 1 && keysSeen.size() == 12,
+                   "rolled progressions vary, across every mood and key");
+
+            juce::Random random (5);
+            const auto inD = make (random, Mood::sad, 2, 8);
+            check (inD.key == 2 && inD.mood == Mood::sad && inD.chords.size() == 8, "a chosen key, mood and length are kept");
+        }
+
+        // Names and numerals, spelled for the key.
+        {
+            Progression p;
+            p.key = 0;
+            for (auto [degree, quality] : { std::pair { 0, Quality::major }, { 7, Quality::major }, { 9, Quality::minor }, { 5, Quality::major7 } })
+            {
+                Chord c;
+                c.degree = degree;
+                c.root = degree;
+                c.quality = quality;
+                p.chords.push_back (c);
+            }
+            const bool popOk = chordName (p.chords[0], p) == "C" && chordName (p.chords[1], p) == "G" && chordName (p.chords[2], p) == "Am"
+                               && chordName (p.chords[3], p) == "Fmaj7" && numeral (p.chords[2], p) == "vi" && numeral (p.chords[3], p) == "IVmaj7";
+            Progression fMinor;
+            fMinor.key = 5;
+            fMinor.minor = true;
+            Chord six;
+            six.degree = 8;
+            six.root = 1;
+            fMinor.chords.push_back (six);
+            check (popOk && chordName (six, fMinor) == "Db" && numeral (six, fMinor) == "VI" && keyName (fMinor) == "F minor",
+                   "chords are named and numbered the way musicians write them");
+        }
+
+        // The MIDI file: every note, a bar per chord, the song's tempo, and it reads back.
+        {
+            juce::Random random (3);
+            const auto p = make (random, Mood::chill, 7, 4);
+            size_t total = 0;
+            for (const auto& c : p.chords)
+                total += c.notes.size();
+            const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LapizTestChords.mid");
+            check (writeMidi (p, 90.0, file), "a progression saves as a MIDI file");
+            juce::MidiFile back;
+            juce::FileInputStream in (file);
+            const bool read = in.openedOk() && back.readFrom (in);
+            int noteOns = 0;
+            double lastOff = 0.0, tempo = 0.0;
+            if (read && back.getNumTracks() == 1)
+                for (const auto* e : *back.getTrack (0))
+                {
+                    if (e->message.isNoteOn())
+                        ++noteOns;
+                    if (e->message.isNoteOff())
+                        lastOff = std::max (lastOff, e->message.getTimeStamp());
+                    if (e->message.isTempoMetaEvent())
+                        tempo = 60.0 / e->message.getTempoSecondsPerQuarterNote();
+                }
+            file.deleteFile();
+            check (read && noteOns == (int) total && std::abs (lastOff - 4.0 * beatsPerChord * ticksPerBeat) < 0.5 && std::abs (tempo - 90.0) < 0.1
+                       && back.getTimeFormat() == ticksPerBeat,
+                   "the MIDI file has every note, a bar per chord, at the song's tempo");
+            check (fileName (p).endsWith (".mid") && fileName (p).contains ("Chill"), "the MIDI file is named after the key and mood");
+        }
+
+        // Kept with the project, untouched by presets; history goes back and forward.
+        {
+            LapizAudioProcessor a;
+            check (! a.hasProgression(), "there are no chords until you roll");
+            juce::Random random (21);
+            a.rollProgression (random, Mood::epic, 4, 4);
+            const auto first = title (a.getProgression());
+            a.rollProgression (random, Mood::dreamy, anyKey, 8);
+            const auto second = Chords::toXml (a.getProgression())->toString();
+            a.backToProgression();
+            const bool backOk = title (a.getProgression()) == first && a.canGoForwardToProgression() && a.getProgressionNumber() == 1;
+            a.forwardToProgression();
+            check (backOk && Chords::toXml (a.getProgression())->toString() == second && a.getProgressionCount() == 2,
+                   "back and forward go through the progressions you rolled");
+
+            a.loadFactoryPreset (3);
+            check (Chords::toXml (a.getProgression())->toString() == second, "loading a preset doesn't change your chords");
+
+            juce::MemoryBlock project;
+            a.getStateInformation (project);
+            LapizAudioProcessor b;
+            b.setStateInformation (project.getData(), (int) project.getSize());
+            check (b.hasProgression() && Chords::toXml (b.getProgression())->toString() == second && b.getPresetName() == a.getPresetName(),
+                   "the progression is saved with the project, alongside the sound");
+
+            Progression untouched = a.getProgression();
+            juce::XmlElement junk ("Chords");
+            check (! fromXml (junk, untouched) && Chords::toXml (untouched)->toString() == second, "a broken saved progression is ignored");
+        }
+
+        // The player: a bar per chord at the song's tempo (120 with no host), on LAPiZ's sound, lit on the piano.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            juce::Random random (8);
+            processor.rollProgression (random, Mood::happy, 0, 4);
+            const auto& chords = processor.getProgression().chords;
+            auto& player = processor.getChordPlayer();
+            juce::AudioBuffer<float> buffer (2, blockSize);
+
+            auto runFor = [&] (double seconds)
+            {
+                double sumSq = 0.0;
+                const int blocks = (int) (seconds * testSampleRate) / blockSize;
+                for (int b = 0; b < blocks; ++b)
+                {
+                    juce::MidiBuffer midi;
+                    buffer.clear();
+                    processor.processBlock (buffer, midi);
+                    for (int i = 0; i < blockSize; ++i)
+                        sumSq += (double) buffer.getSample (0, i) * buffer.getSample (0, i);
+                }
+                return std::sqrt (sumSq / std::max (1, blocks * blockSize));
+            };
+
+            player.playAll();
+            const double sound = runFor (0.5);
+            const bool firstOk = player.getPlayingChord() == 0 && player.isPlayingAll()
+                                 && processor.getKeyboardState().isNoteOn (1, chords[0].notes.front());
+            // A note of the first chord that the second doesn't share must have stopped.
+            int leftBehind = -1;
+            for (int note : chords[0].notes)
+                if (std::find (chords[1].notes.begin(), chords[1].notes.end(), note) == chords[1].notes.end())
+                    leftBehind = note;
+            runFor (1.7); // 2.2 s in: a bar at 120 is 2 s
+            const bool secondOk = player.getPlayingChord() == 1 && processor.getKeyboardState().isNoteOn (1, chords[1].notes.front())
+                                  && leftBehind >= 0 && ! processor.getKeyboardState().isNoteOn (1, leftBehind);
+            runFor (6.0); // past the end of 4 bars
+            bool allOff = true;
+            for (int n = 0; n < 128; ++n)
+                allOff = allOff && ! processor.getKeyboardState().isNoteOn (1, n);
+            check (sound > 0.01 && firstOk && secondOk && player.getPlayingChord() == -1 && allOff,
+                   "Play plays the chords on LAPiZ's sound, a bar each at the song's tempo, then stops");
+
+            player.playOne (2);
+            runFor (0.3);
+            const bool oneOk = player.getPlayingChord() == 2 && ! player.isPlayingAll();
+            player.stop();
+            runFor (0.05);
+            bool stopped = player.getPlayingChord() == -1;
+            for (int n = 0; n < 128; ++n)
+                stopped = stopped && ! processor.getKeyboardState().isNoteOn (1, n);
+            check (oneOk && stopped, "clicking a chord plays just that chord, and Stop lets go of every note");
+
+            // Rolling again while it plays: the old notes stop and nothing is left hanging.
+            player.playAll();
+            runFor (0.3);
+            processor.rollProgression (random, Mood::sad, 0, 4);
+            runFor (0.3);
+            player.stop();
+            runFor (0.05);
+            bool clean = true;
+            for (int n = 0; n < 128; ++n)
+                clean = clean && ! processor.getKeyboardState().isNoteOn (1, n);
+            check (clean, "rolling new chords while they play leaves no notes stuck");
         }
     }
 
