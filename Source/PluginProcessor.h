@@ -82,6 +82,9 @@ public:
     void loadFactoryPreset (int index);              // index into FactoryPresets::list()
     void loadSurprise (juce::Random& random, Surprise::Kind kind = Surprise::Kind::anything); // "Surprise me": a new random but musical sound (Surprise.h)
     void loadSurprise (Surprise::Kind kind = Surprise::Kind::anything) { loadSurprise (surpriseRandom, kind); }
+    // Locks (Surprise::Lock bits): the parts of the current sound the die keeps when it rolls.
+    void setRollLocks (int locks) { rollLocks = locks & ((1 << Surprise::numLocks) - 1); }
+    int getRollLocks() const { return rollLocks; }
 
     // Your rolls of the die, oldest first, so you can go back to one you liked. Changes you make to a roll
     // are kept with it. Not saved with the project: it starts empty each time LAPiZ opens.
@@ -103,8 +106,14 @@ public:
     // the ones you rolled before it are kept while LAPiZ is open, so you can go back to one. Call from the interface.
     bool hasProgression() const { return chordPosition >= 0; }
     const Chords::Progression& getProgression() const { return chordHistory[(size_t) juce::jmax (0, chordPosition)]; }
-    void rollProgression (Chords::Mood mood, int key, int length);
-    void rollProgression (juce::Random& random, Chords::Mood mood, int key, int length);
+    // A new roll keeps the kind of line you have (a melody or a bassline) and rolls a new one for it.
+    void rollProgression (Chords::Mood mood, int key, int length, Chords::Style style = Chords::Style::block);
+    void rollProgression (juce::Random& random, Chords::Mood mood, int key, int length, Chords::Style style = Chords::Style::block);
+    // Plays the progression you're on in another style (block, pulse, strum or arp); the chords stay the same.
+    void setProgressionStyle (Chords::Style style);
+    // Rolls a new melody or bassline for the progression you're on, or takes it away (Line::none).
+    void rollLine (Chords::Line kind);
+    void rollLine (juce::Random& random, Chords::Line kind);
     bool canGoBackToProgression() const    { return chordPosition > 0; }
     bool canGoForwardToProgression() const { return chordPosition + 1 < (int) chordHistory.size(); }
     void backToProgression();
@@ -176,6 +185,7 @@ private:
     int rollPosition = -1; // the roll you're on, or were on last
     static constexpr int maxRolls = 100;
     void rememberRollChanges(); // before leaving a roll: keeps your changes to it
+    int rollLocks = 0;
     void goToRoll (int index);
 
     std::vector<Chords::Progression> chordHistory;

@@ -45,7 +45,16 @@ namespace Effects
 
         std::atomic<float>* halfTimeOn = nullptr;
         std::atomic<float>* halfTimeLength = nullptr;
+
+        std::atomic<float>* distCircuit = nullptr; // Soft or Overdrive (distortionCircuits)
     };
+
+    // The distortion's circuits. Soft rounds the whole sound off evenly. Overdrive works like the classic green
+    // overdrive pedals: the lows pass through clean while the mids above them are boosted into a pair of clipping
+    // diodes, so it growls in the middle and keeps its weight.
+    enum DistortionCircuit { softClip = 0, overdrive = 1 };
+    inline const juce::StringArray distortionCircuitNames { "Soft", "Overdrive" };
+    inline constexpr float overdriveSplitHz = 720.0f; // below this the sound passes the clipping diodes by
 
     // Half Time: how long each slowed-down stretch is, in beats. Same order as the Length buttons.
     static constexpr std::array<const char*, 3> halfTimeLengthNames { "1/4", "1/2", "1 bar" };
@@ -112,6 +121,7 @@ namespace Effects
         {
             oversampling.reset();
             toneFilter.reset();
+            overdriveLow = {};
             for (auto& line : chorusLines)
                 std::fill (line.begin(), line.end(), 0.0f);
             chorusPhase = 0.0;
@@ -166,17 +176,38 @@ namespace Effects
             const float mix = p.distMix->load();
             const float drive = juce::Decibels::decibelsToGain (p.distDrive->load() * maxDriveDb);
             const float makeUp = 0.3f / std::tanh (drive * 0.3f); // a typical note level comes out about as loud as it went in
+            const bool pedal = p.distCircuit != nullptr && (int) p.distCircuit->load() == overdrive;
 
             for (int c = 0; c < 2; ++c)
                 dryCopy.copyFrom (c, 0, buffer, c, 0, numSamples);
 
             juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), 2, (size_t) numSamples);
             auto up = oversampling.processSamplesUp (block);
-            for (size_t c = 0; c < up.getNumChannels(); ++c)
+            if (pedal)
             {
-                auto* data = up.getChannelPointer (c);
-                for (size_t i = 0; i < up.getNumSamples(); ++i)
-                    data[i] = std::tanh (data[i] * drive) * makeUp;
+                // The lows (a one-pole split at 720 Hz) go straight through; the rest is driven into the diodes,
+                // whose knee is softer than tanh. The make-up keeps a typical level about where it went in.
+                const float split = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * overdriveSplitHz / (float) (sampleRate * 4.0));
+                const float diodeMakeUp = 0.3f / diodeClip (drive * 0.3f);
+                for (size_t c = 0; c < up.getNumChannels(); ++c)
+                {
+                    auto* data = up.getChannelPointer (c);
+                    float& low = overdriveLow[c];
+                    for (size_t i = 0; i < up.getNumSamples(); ++i)
+                    {
+                        low += split * (data[i] - low);
+                        data[i] = low + diodeClip ((data[i] - low) * drive) * diodeMakeUp;
+                    }
+                }
+            }
+            else
+            {
+                for (size_t c = 0; c < up.getNumChannels(); ++c)
+                {
+                    auto* data = up.getChannelPointer (c);
+                    for (size_t i = 0; i < up.getNumSamples(); ++i)
+                        data[i] = std::tanh (data[i] * drive) * makeUp;
+                }
             }
             oversampling.processSamplesDown (block);
 
@@ -191,6 +222,9 @@ namespace Effects
                 buffer.addFrom (c, 0, dryCopy, c, 0, numSamples, 1.0f - mix);
             }
         }
+
+        // A pair of clipping diodes: like tanh near zero, but it bends over more gently and never quite flattens.
+        static float diodeClip (float x) { return std::copysign (1.0f - std::exp (-std::abs (x)), x); }
 
         // A short delay whose length sways up and down, blended with the dry sound. The left and right
         // sides sway a quarter-cycle apart, which is what makes the chorus sound wide.
@@ -466,6 +500,7 @@ namespace Effects
 
         double sampleRate = 44100.0;
         juce::AudioBuffer<float> dryCopy;
+        std::array<float, 2> overdriveLow {};
 
         juce::dsp::Oversampling<float> oversampling { 2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, false };
         juce::dsp::StateVariableTPTFilter<float> toneFilter;

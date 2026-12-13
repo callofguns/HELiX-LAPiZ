@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 #include <juce_core/juce_core.h>
 #include "Circuits.h"
 #include "FactoryPresets.h"
@@ -16,6 +17,31 @@ namespace Surprise
     inline constexpr std::array<const char*, 9> kindNames { "Anything", "Pads", "Plucks", "Keys", "Bells", "Leads",
                                                             "Basses", "Arps", "Textures" };
 
+    // Locks: parts of the sound the die keeps while it rolls the rest. A bit for each part.
+    enum Lock { lockWave = 1, lockEnvelope = 2, lockFilter = 4, lockMovement = 8, lockThickness = 16, lockEffects = 32 };
+    inline constexpr int numLocks = 6;
+    inline constexpr std::array<const char*, numLocks> lockNames { "Wave", "Envelope", "Filter", "Movement", "Thickness", "Effects" };
+
+    // The controls each lock keeps (the Wave lock also keeps the wavetable itself).
+    inline const std::vector<const char*>& lockedControls (int lockIndex)
+    {
+        static const std::array<std::vector<const char*>, numLocks> controls { {
+            { "position" },
+            { "attack", "decay", "sustain", "release" },
+            { "filterType", "cutoff", "resonance", "filterSlope", "circuit", "lowCut",
+              "fenvAttack", "fenvDecay", "fenvSustain", "fenvRelease", "fenvAmount" },
+            { "lfoShape", "lfoTarget", "lfoAmount", "lfoSync", "lfoRate", "lfoDivision", "lfoRetrigger", "glide", "mono" },
+            { "analog", "sub", "unisonVoices", "unisonDetune", "unisonWidth" },
+            { "distOn", "distDrive", "distTone", "distMix", "chorusOn", "chorusRate", "chorusDepth", "chorusMix",
+              "delayOn", "delayDivision", "delayFeedback", "delayMix", "reverbOn", "reverbSize", "reverbDamping", "reverbMix",
+              "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss", "halfTimeOn", "halfTimeLength", "distCircuit" },
+        } };
+        return controls[(size_t) juce::jlimit (0, numLocks - 1, lockIndex)];
+    }
+
+    // For make()'s lockedTable when the kept wavetable is a drawing or a file, not one of the built-in tables.
+    inline constexpr int customTable = 1000;
+
     struct Sound
     {
         juce::String name;   // e.g. "Velvet Bloom"
@@ -23,7 +49,8 @@ namespace Surprise
         std::vector<std::pair<juce::String, float>> settings; // parameter id, real value
     };
 
-    inline Sound make (juce::Random& random, Kind wanted = Kind::anything)
+    // lockedTable: the wavetable the Wave lock keeps (a built-in table's index, or customTable), or -1 to pick one.
+    inline Sound make (juce::Random& random, Kind wanted = Kind::anything, int lockedTable = -1)
     {
         using namespace FactoryPresets;
 
@@ -62,6 +89,9 @@ namespace Surprise
             case arp:     sound.table = pick ({ basicShapes, fmMetal, wavefold, pulseWidth, syncSaw }); break;
             case texture: sound.table = pick ({ softSaw, wavefold, fmMetal, bitcrush, syncSaw }); break;
         }
+        if (lockedTable >= 0)
+            sound.table = lockedTable; // the level below then suits the table you kept
+
         // On Basic Shapes, basses sit on the saw or square, the shapes with the most weight.
         if (kind == bass && sound.table == basicShapes)
             set ("position", pickFloat ({ saw, saw, square }));
@@ -163,7 +193,9 @@ namespace Surprise
         const bool ladderCircuit = chance (ladderChance);
         if (ladderCircuit)
         {
-            set ("circuit", (float) Circuits::ladder);
+            // Some of those get the Diode instead: squelchy, made for basses and acid lines.
+            const bool diode = chance (kind == bass ? 0.4f : kind == lead || kind == arp ? 0.3f : 0.15f);
+            set ("circuit", (float) (diode ? Circuits::diode : Circuits::ladder));
             if (! slow)
             {
                 set ("filterSlope", 1.0f);
@@ -230,6 +262,8 @@ namespace Surprise
         if (chance (kind == bass ? 0.5f : 0.1f))
         {
             set ("distOn", 1.0f); set ("distDrive", between (0.15f, 0.4f)); set ("distMix", between (0.3f, 0.6f));
+            if (chance (0.45f))
+                set ("distCircuit", (float) 1); // Overdrive (Effects.h): the lows stay clean under it
         }
         if (chance (kind == bass || slow || kind == keys ? 0.3f : 0.12f))
         {

@@ -5,11 +5,12 @@
 
 // LAPiZ's icons, all drawn the same way: one outline stroke in the text color, on a small square
 // button with a rounded hairline border. Chevrons step through lists, the star marks a favorite
-// (filled when on), the die makes a surprise sound and the gear opens the settings.
+// (filled when on), the die makes a surprise sound, the gear opens the settings and the padlock keeps parts of a
+// sound when you roll (closed when on).
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { previous, next, star, die, gear };
+    enum class Icon { previous, next, star, die, gear, lock };
 
     IconButton (const juce::String& name, Icon iconToDraw) : juce::Button (name), icon (iconToDraw)
     {
@@ -80,6 +81,27 @@ public:
                 const float pip = size * 0.3f, offset = face.getWidth() * 0.26f;
                 for (auto [dx, dy] : { std::pair { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } })
                     g.fillEllipse (juce::Rectangle<float> (pip, pip).withCentre (c.translated ((float) dx * offset, (float) dy * offset)));
+                break;
+            }
+
+            case Icon::lock:
+            {
+                // A padlock: the body, and the shackle over it, swung open when nothing is locked.
+                const bool closed = getToggleState();
+                const auto body = juce::Rectangle<float> (size * 1.5f, size * 1.15f).withCentre (c.translated (0.0f, size * 0.42f));
+                if (closed)
+                    g.fillRoundedRectangle (body, 2.0f);
+                else
+                    g.drawRoundedRectangle (body, 2.0f, 1.5f);
+                const float shackleWidth = size * 0.95f, lift = closed ? 0.0f : size * 0.3f;
+                const float left = c.x - shackleWidth * 0.5f, top = body.getY() - size * 0.95f - lift;
+                juce::Path shackle;
+                shackle.startNewSubPath (left, body.getY() - (closed ? 0.0f : lift));
+                shackle.lineTo (left, top + shackleWidth * 0.5f);
+                shackle.addCentredArc (c.x, top + shackleWidth * 0.5f, shackleWidth * 0.5f, shackleWidth * 0.5f, 0.0f,
+                                       -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+                shackle.lineTo (left + shackleWidth, closed ? body.getY() : top + shackleWidth * 0.9f);
+                g.strokePath (shackle, stroke);
                 break;
             }
 

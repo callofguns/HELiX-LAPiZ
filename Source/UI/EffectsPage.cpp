@@ -118,6 +118,28 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
         showOnState (slot);
     }
 
+    // ---- The distortion's circuit ----
+    distCircuitAttachment = std::make_unique<juce::ParameterAttachment> (
+        *state.getParameter ("distCircuit"),
+        [this] (float v) { for (int i = 0; i < 2; ++i) distCircuitButtons[(size_t) i].setToggleState (i == juce::roundToInt (v), juce::dontSendNotification); });
+    const char* distCircuitHelp[2] = {
+        "Soft: rounds the whole sound off evenly, from warm to fuzzy as you turn up Drive.",
+        "Overdrive: like the classic green overdrive pedals. The lows pass through clean while the mids are pushed into a pair "
+        "of diodes, so it growls in the middle and keeps its weight. Great on leads and basses."
+    };
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& button = distCircuitButtons[(size_t) i];
+        button.setButtonText (Effects::distortionCircuitNames[i]);
+        button.setClickingTogglesState (true);
+        button.setRadioGroupId (3002);
+        Theme::setModule (button, Theme::Module::effects);
+        button.onClick = [this, i] { distCircuitAttachment->setValueAsCompleteGesture ((float) i); };
+        addAndMakeVisible (button);
+        registerHelp (button, distCircuitHelp[i]);
+    }
+    distCircuitAttachment->sendInitialUpdate();
+
     // ---- Half Time ----
     Theme::setModule (halfTimeButton, Theme::Module::effects);
     halfTimeButton.onStateChange = [this]
@@ -156,6 +178,9 @@ void EffectsPage::showOnState (Slot& slot)
     const bool on = slot.onButton.getToggleState();
     for (auto& knob : slot.knobs)
         knob->setAlpha (on ? 1.0f : 0.4f);
+    if (&slot == &slots[0])
+        for (auto& button : distCircuitButtons)
+            button.setAlpha (on ? 1.0f : 0.5f);
     repaint(); // the panel's border shows whether it's on
 }
 
@@ -243,5 +268,13 @@ void EffectsPage::resized()
         slot.knobs[1]->setBounds (upperRow);
         inner.removeFromTop (24);
         slot.knobs[2]->setBounds (inner.withSizeKeepingCentre (inner.getWidth() / 2, knobRowHeight));
+    }
+
+    // The distortion's circuit buttons sit under its title, above the knobs.
+    {
+        auto row = slots[0].panel.toNearestInt().reduced (14, 0).withTrimmedTop (Panel::titleHeight + 6).withHeight (26);
+        const int width = (row.getWidth() - 6) / 2;
+        distCircuitButtons[0].setBounds (row.removeFromLeft (width));
+        distCircuitButtons[1].setBounds (row.removeFromRight (width));
     }
 }

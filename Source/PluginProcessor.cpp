@@ -58,6 +58,7 @@ LapizAudioProcessor::LapizAudioProcessor()
                      raw ("reverbOn"), raw ("reverbSize"), raw ("reverbDamping"), raw ("reverbMix"),
                      raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss"),
                      raw ("halfTimeOn"), raw ("halfTimeLength") };
+    effectParams.distCircuit = raw ("distCircuit");
 
     synth.addSound (new LapizSound());
 }
@@ -165,6 +166,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<Param> (juce::ParameterID { "distDrive", 1 }, "Distortion Drive", Range (0.0f, 1.0f), 0.4f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "distTone", 1 }, "Distortion Tone", Range (0.0f, 1.0f), 0.7f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "distMix", 1 }, "Distortion Mix", Range (0.0f, 1.0f), 1.0f));
+    // The distortion's circuit (Effects.h): Soft, as it always was, or Overdrive.
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "distCircuit", 1 }, "Distortion Circuit",
+                                                              Effects::distortionCircuitNames, Effects::softClip));
 
     onSwitch ("chorusOn", "Chorus On");
     Range chorusRateRange (0.05f, 5.0f);
@@ -481,20 +485,45 @@ void LapizAudioProcessor::setStateInformation (const void* data, int sizeInBytes
 //==============================================================================
 // Chord progressions
 
-void LapizAudioProcessor::rollProgression (Chords::Mood mood, int key, int length)
+void LapizAudioProcessor::rollProgression (Chords::Mood mood, int key, int length, Chords::Style style)
 {
-    rollProgression (surpriseRandom, mood, key, length);
+    rollProgression (surpriseRandom, mood, key, length, style);
 }
 
-void LapizAudioProcessor::rollProgression (juce::Random& random, Chords::Mood mood, int key, int length)
+void LapizAudioProcessor::rollProgression (juce::Random& random, Chords::Mood mood, int key, int length, Chords::Style style)
 {
+    const auto line = hasProgression() ? getProgression().line : Chords::Line::none;
+    auto fresh = Chords::make (random, mood, key, length, style);
+    Chords::rollLine (random, fresh, line);
+
     // A new roll goes after the one you're on; any you'd gone back past are dropped, like undo.
     if (chordPosition + 1 < (int) chordHistory.size())
         chordHistory.erase (chordHistory.begin() + (chordPosition + 1), chordHistory.end());
-    chordHistory.push_back (Chords::make (random, mood, key, length));
+    chordHistory.push_back (std::move (fresh));
     if ((int) chordHistory.size() > maxProgressions)
         chordHistory.erase (chordHistory.begin());
     showProgression ((int) chordHistory.size() - 1);
+}
+
+void LapizAudioProcessor::setProgressionStyle (Chords::Style style)
+{
+    if (! hasProgression() || style == Chords::Style::any)
+        return;
+    chordHistory[(size_t) chordPosition].style = style;
+    showProgression (chordPosition);
+}
+
+void LapizAudioProcessor::rollLine (Chords::Line kind)
+{
+    rollLine (surpriseRandom, kind);
+}
+
+void LapizAudioProcessor::rollLine (juce::Random& random, Chords::Line kind)
+{
+    if (! hasProgression())
+        return;
+    Chords::rollLine (random, chordHistory[(size_t) chordPosition], kind);
+    showProgression (chordPosition);
 }
 
 void LapizAudioProcessor::backToProgression()
@@ -694,8 +723,36 @@ void LapizAudioProcessor::loadFactoryPreset (int index)
 
 void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kind)
 {
-    const auto sound = Surprise::make (random, kind);
-    applySound (sound.name, sound.table, sound.settings);
+    // With locks, the roll keeps those parts of the sound you have: their controls as they are now (and for the
+    // Wave lock, the wavetable too, even one you drew), and rolls everything else.
+    const bool keepWave = (rollLocks & Surprise::lockWave) != 0;
+    int lockedTable = -1;
+    if (keepWave)
+    {
+        const auto choice = getTableChoice();
+        lockedTable = choice.kind == TableChoice::Kind::factory ? choice.factoryIndex : Surprise::customTable;
+    }
+    auto sound = Surprise::make (random, kind, lockedTable);
+    for (int lock = 0; lock < Surprise::numLocks; ++lock)
+    {
+        if ((rollLocks & (1 << lock)) == 0)
+            continue;
+        for (const char* id : Surprise::lockedControls (lock))
+        {
+            auto& settings = sound.settings;
+            settings.erase (std::remove_if (settings.begin(), settings.end(), [id] (const auto& s) { return s.first == id; }), settings.end());
+            if (auto* param = parameters.getParameter (id))
+                settings.emplace_back (id, param->convertFrom0to1 (param->getValue()));
+        }
+    }
+    // The roll's level suits a sound of its kind. Kept copies (Thickness) or effects can stack up louder than that,
+    // so then it plays no louder than the sound they came from.
+    if ((rollLocks & (Surprise::lockThickness | Surprise::lockEffects)) != 0)
+        if (auto* volume = parameters.getParameter ("volume"))
+            for (auto& [id, level] : sound.settings)
+                if (id == "volume")
+                    level = juce::jmin (level, volume->convertFrom0to1 (volume->getValue()));
+    applySound (sound.name, keepWave ? -1 : sound.table, sound.settings);
 
     // A new roll goes on the end of the list, so going back never loses one.
     rolls.push_back ({ sound.name, createStateXml() });
@@ -780,7 +837,10 @@ void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable
         presetName = name;
         presetFile = juce::File();
     }
-    selectFactoryTable (factoryTable); // also tells the interface to refresh
+    if (factoryTable >= 0)
+        selectFactoryTable (factoryTable); // also tells the interface to refresh
+    else
+        sendChangeMessage(); // the wavetable stays (a roll with the Wave locked)
 }
 
 bool LapizAudioProcessor::loadPresetFile (const juce::File& file)

@@ -36,6 +36,8 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (rollBar.getBackButton(), "Back: returns to your previous roll, with any changes you made to it. "
                                            "After loading a preset, it takes you back to your last roll.");
     registerHelp (rollBar.getForwardButton(), "Forward: goes to your next roll again, after you've gone back.");
+    registerHelp (rollBar.getLockButton(), "Keep parts: lock the parts of this sound you like (the wave, envelope, filter, movement, "
+                                           "thickness or effects), and the die keeps them while it rolls everything else.");
     registerHelp (rollBar.getKindButton(), "Roll type: what kind of sound the die makes. Anything, or just pads, plucks, keys, bells, leads, basses, arps or textures.");
     registerHelp (rollBar.getKeepButton(), "Keep: stars this sound. A roll is saved into your presets (Documents\\LAPiZ\\Presets) under its name, "
                                            "so you'll find it in Favorites and Mine. Click again to take the star off.");
@@ -201,6 +203,8 @@ juce::String PlayPage::tagLine() const
     if (value ("sub") > 0.005f)   parts.add ("Sub " + Format::percent (value ("sub")));
     if (value ("unisonVoices") > 1.5f) parts.add (juce::String (juce::roundToInt (value ("unisonVoices"))) + " copies");
     parts.add (processor.getTableChoice().name);
+    if (processor.getRollLocks() != 0)
+        parts.add ("Keeping the " + RollBar::lockedParts (processor.getRollLocks()));
     return parts.joinIntoString ("  \xc2\xb7  ");
 }
 

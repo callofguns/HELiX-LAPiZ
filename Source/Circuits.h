@@ -9,12 +9,23 @@
 //   Clean  - LAPiZ's own smooth filter (Analog::WarmFilter), the sound it always had.
 //   Ladder - the classic four-stage transistor ladder: fat and round, the lows thin out as Emphasis goes up,
 //            and it saturates in its own way when pushed.
+//   Diode  - the diode ladder from the little silver bass machines of acid house: the stages aren't buffered, so
+//            each one loads the next. Softer and rounder at the cutoff, squelchy and rubbery with Emphasis up.
 // The circuits are modeled part by part: each stage of the ladder is a transistor pair that bends the signal
 // (tanh), and the stages pull on each other through the feedback loop, so the tone changes with how hard it's driven.
 namespace Circuits
 {
-    enum Circuit { clean = 0, ladder = 1 };
-    inline const juce::StringArray names { "Clean", "Ladder" };
+    enum Circuit { clean = 0, ladder = 1, diode = 2 };
+    inline const juce::StringArray names { "Clean", "Ladder", "Diode" };
+
+    // The diode ladder: how strongly each stage loads the one before it (0 would be the buffered Ladder), the
+    // feedback where it whistles on its own at that loading, and where its stages sit against the Brightness knob
+    // (so the knob lands between where it starts to dull the sound and where Emphasis rings).
+    inline constexpr float diodeCoupling = 0.5f;
+    inline constexpr float diodeSelfOscillation = 8.63f;
+    inline constexpr float maxDiodeFeedback = 0.95f * diodeSelfOscillation;
+    inline constexpr float diodeCutoffScale = 1.4f;
+    inline float diodeFeedback (float emphasis) { return maxDiodeFeedback * juce::jlimit (0.0f, 1.0f, emphasis); }
 
     // Emphasis 0..1 -> how strongly the ladder's output feeds back to its input (4 would whistle on its own).
     inline constexpr float maxLadderFeedback = 3.75f;
@@ -83,7 +94,7 @@ namespace Circuits
         float lastOdd = 0.0f;
     };
 
-    // The transistor ladder, in stereo (left and right, for unison copies spread across the stereo field).
+    // The transistor ladder (or, with setModel (diode), the diode ladder), in stereo (left and right, for unison copies spread across the stereo field).
     // Each stage is a one-pole low-pass whose input and output go through tanh, like the transistor pairs in the
     // real circuit; the last stage feeds back to the first for Emphasis. It's solved without a one-sample delay
     // in the loop (zero-delay feedback), with tanh straightened around where each stage is, so it stays in tune and
@@ -101,9 +112,11 @@ namespace Circuits
                 c = {};
         }
 
+        void setModel (int newModel)          { if (newModel != model) { model = newModel == diode ? diode : ladder; update(); reset(); setEmphasis (emphasis); } }
+        int getModel() const                  { return model; }
         void setType (int newType)            { type = newType; }
         void setSteep (bool newSteep)         { steep = newSteep; }
-        void setEmphasis (float emphasis)     { k = ladderFeedback (emphasis); }
+        void setEmphasis (float newEmphasis)  { emphasis = newEmphasis; k = model == diode ? diodeFeedback (emphasis) : ladderFeedback (emphasis); }
         void setDrive (float newDrive)        { drive = newDrive; }
         void setCutoffFrequency (float newHz) { cutoff = newHz; update(); }
 
@@ -112,8 +125,16 @@ namespace Circuits
             auto& c = channels[(size_t) channel];
             float a, b;
             c.oversampling.upsample (x, a, b);
-            a = tick (c, a);
-            b = tick (c, b);
+            if (model == diode)
+            {
+                a = diodeTick (c, a);
+                b = diodeTick (c, b);
+            }
+            else
+            {
+                a = tick (c, a);
+                b = tick (c, b);
+            }
             return c.oversampling.downsample (a, b);
         }
 
@@ -124,6 +145,15 @@ namespace Circuits
             if (type == FilterMath::lowPass)  return 1.0f + 0.7f * k;
             if (type == FilterMath::bandPass) return 1.0f - 0.25f * k;
             return 1.0f;
+        }
+
+        // The same for the diode ladder, whose resonance rings louder in the high-pass and band-pass outputs.
+        // Band-pass is scaled to about 0 dB at its peak.
+        static float diodeOutputGain (int type, bool steep, float k)
+        {
+            if (type == FilterMath::lowPass)  return 1.0f + 0.9f * k; // its lows thin more as Emphasis rises, so more is given back
+            if (type == FilterMath::bandPass) return (steep ? 1.22f : 2.5f) / (1.0f + 0.12f * k * k);
+            return 1.0f / (1.0f + 0.15f * k);
         }
 
     private:
@@ -182,15 +212,68 @@ namespace Circuits
             return out * outputGain (type, k) / drive;
         }
 
+        // The diode ladder. Each stage is a capacitor charged through a pair of diodes from the stage before, and
+        // (unbuffered) it gives some of that back: the current between stages i-1 and i is a_i * (y[i-1] - y[i]),
+        // with a_i how much the diodes pass at that voltage (tanh, straightened around where the stages are now),
+        // and stage i-1 feels diodeCoupling of it. That's four equations tied together, solved at once each sample
+        // (zero-delay feedback, like the Ladder), with the last stage feeding back to the input for Emphasis.
+        float diodeTick (Channel& c, float x)
+        {
+            auto& s = c.s;
+            const float input = x * drive;
+            const float cpl = diodeCoupling;
+            const float a1 = tanhOverX (input - k * s[3] - s[0]);
+            const float a2 = tanhOverX (s[0] - s[1]), a3 = tanhOverX (s[1] - s[2]), a4 = tanhOverX (s[2] - s[3]);
+
+            // Rows of N y = r (see the comment above), N mostly tridiagonal plus the feedback in row 1, column 4.
+            float m[4][5] {
+                { 1.0f + g * a1 + g * cpl * a2, -g * cpl * a2,                 0.0f,                        g * a1 * k,     s[0] + g * a1 * input },
+                { -g * a2,                       1.0f + g * a2 + g * cpl * a3, -g * cpl * a3,                0.0f,           s[1] },
+                { 0.0f,                          -g * a3,                       1.0f + g * a3 + g * cpl * a4, -g * cpl * a4,  s[2] },
+                { 0.0f,                          0.0f,                          -g * a4,                     1.0f + g * a4,  s[3] },
+            };
+            // Gaussian elimination without pivoting: the diagonal always outweighs the rest of its column here.
+            for (int col = 0; col < 4; ++col)
+                for (int row = col + 1; row < 4; ++row)
+                    if (m[row][col] != 0.0f)
+                    {
+                        const float f = m[row][col] / m[col][col];
+                        for (int j = col; j < 5; ++j)
+                            m[row][j] -= f * m[col][j];
+                    }
+            std::array<float, 4> y {};
+            for (int row = 3; row >= 0; --row)
+            {
+                float sum = m[row][4];
+                for (int j = row + 1; j < 4; ++j)
+                    sum -= m[row][j] * y[(size_t) j];
+                y[(size_t) row] = sum / m[row][row];
+            }
+            for (size_t i = 0; i < 4; ++i)
+                s[i] = 2.0f * y[i] - s[i];
+
+            const float u = input - k * y[3];
+            float out;
+            switch (type)
+            {
+                case FilterMath::highPass: out = u - (steep ? y[3] : y[1]); break;
+                case FilterMath::bandPass: out = steep ? y[0] - y[3] : y[0] - y[1]; break;
+                default:                   out = steep ? y[3] : y[1]; break;
+            }
+            return out * diodeOutputGain (type, steep, k) / drive;
+        }
+
         void update()
         {
-            // The cutoff, warped for the doubled sample rate.
-            const double limited = juce::jlimit (10.0, sampleRate * 0.45, (double) cutoff);
-            g = (float) std::tan (juce::MathConstants<double>::pi * limited / (2.0 * sampleRate));
+            // The cutoff, warped for the doubled sample rate. The diode's stages sit a little above the knob.
+            const double scale = model == diode ? (double) diodeCutoffScale : 1.0;
+            const double limited = juce::jlimit (10.0, sampleRate * 0.9, (double) cutoff * scale);
+            g = (float) std::tan (juce::MathConstants<double>::pi * juce::jmin (limited, sampleRate * (model == diode ? 0.9 : 0.45)) / (2.0 * sampleRate));
         }
 
         double sampleRate = 44100.0;
-        float cutoff = 1000.0f, g = 0.0f, k = 0.0f, drive = 1.0f;
+        float cutoff = 1000.0f, g = 0.0f, k = 0.0f, drive = 1.0f, emphasis = 0.0f;
+        int model = ladder;
         int type = FilterMath::lowPass;
         bool steep = true;
         std::array<Channel, 2> channels;

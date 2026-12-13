@@ -65,9 +65,10 @@ public:
         const float cutoffHz = live > 0.0f ? live : knobCutoffHz;
         const float q = FilterMath::resonanceToQ (resonance->load());
         const bool steep = slope->load() > 0.5f;
-        const bool ladder = (int) circuit->load() == Circuits::ladder;
-        const float k = Circuits::ladderFeedback (resonance->load());
-        const float ladderGain = Circuits::Ladder::outputGain (filterType, k);
+        const int circuitNow = (int) circuit->load();
+        const bool ladder = circuitNow == Circuits::ladder, diode = circuitNow == Circuits::diode;
+        const float k = diode ? Circuits::diodeFeedback (resonance->load()) : Circuits::ladderFeedback (resonance->load());
+        const float ladderGain = diode ? Circuits::Ladder::diodeOutputGain (filterType, steep, k) : Circuits::Ladder::outputGain (filterType, k);
         constexpr float plainQ = 0.7071f;
 
         juce::Path curve;
@@ -76,7 +77,9 @@ public:
         {
             const float f = minFreq * std::pow (maxFreq / minFreq, (float) i / (float) steps);
             // Clean at the steep Slope runs a second, plain pass of the same filter.
-            const float mag = ladder ? FilterMath::ladderMagnitudeAt (filterType, steep, f, cutoffHz, k, ladderGain, sampleRate)
+            const float mag = diode ? FilterMath::diodeMagnitudeAt (filterType, steep, f, cutoffHz, k, ladderGain, Circuits::diodeCoupling,
+                                                                    Circuits::diodeCutoffScale, sampleRate)
+                            : ladder ? FilterMath::ladderMagnitudeAt (filterType, steep, f, cutoffHz, k, ladderGain, sampleRate)
                                      : FilterMath::magnitudeAt (filterType, f, cutoffHz, q, sampleRate)
                                          * (steep ? FilterMath::magnitudeAt (filterType, f, cutoffHz, plainQ, sampleRate) : 1.0f);
             const float db = juce::jlimit (minDb, maxDb, 20.0f * std::log10 (juce::jmax (mag, 1.0e-6f)));

@@ -38,6 +38,10 @@ private:
 
     std::array<Slot, 5> slots;
 
+    // The distortion's circuit: Soft or Overdrive, under its title.
+    std::array<juce::TextButton, 2> distCircuitButtons;
+    std::unique_ptr<juce::ParameterAttachment> distCircuitAttachment;
+
     // Half Time
     PowerButton halfTimeButton { "Half Time on or off" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> halfTimeAttachment;

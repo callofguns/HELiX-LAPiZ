@@ -65,4 +65,49 @@ namespace FilterMath
         }
         return (float) (std::abs (out * u) * (double) outputGain);
     }
+
+    // The same for the diode ladder (Circuits.h): four stages that load each other by `coupling`, the fourth feeding
+    // back by k, with the stages tuned cutoffScale times the knob. Solves the four stages' equations at this frequency.
+    inline float diodeMagnitudeAt (int type, bool steep, float freqHz, float cutoffHz, float k, float outputGain,
+                                   float coupling, float cutoffScale, double sampleRate)
+    {
+        using C = std::complex<double>;
+        const double pi = juce::MathConstants<double>::pi;
+        const double rate = sampleRate * 2.0;
+        const double stageHz = juce::jmin ((double) cutoffHz * cutoffScale, sampleRate * 0.9);
+        const double w = std::tan (pi * juce::jmin ((double) freqHz, sampleRate * 0.49) / rate) / std::tan (pi * stageHz / rate);
+        const double cpl = coupling;
+
+        // (jw - A + k b e4) y = b, for an input of 1.
+        C m[4][5] {
+            { C (1.0 + cpl, w), C (-cpl, 0.0), C (0.0, 0.0), C (k, 0.0), C (1.0, 0.0) },
+            { C (-1.0, 0.0), C (1.0 + cpl, w), C (-cpl, 0.0), C (0.0, 0.0), C (0.0, 0.0) },
+            { C (0.0, 0.0), C (-1.0, 0.0), C (1.0 + cpl, w), C (-cpl, 0.0), C (0.0, 0.0) },
+            { C (0.0, 0.0), C (0.0, 0.0), C (-1.0, 0.0), C (1.0, w), C (0.0, 0.0) },
+        };
+        for (int col = 0; col < 4; ++col)
+            for (int row = col + 1; row < 4; ++row)
+            {
+                const C f = m[row][col] / m[col][col];
+                for (int j = col; j < 5; ++j)
+                    m[row][j] -= f * m[col][j];
+            }
+        C y[4];
+        for (int row = 3; row >= 0; --row)
+        {
+            C sum = m[row][4];
+            for (int j = row + 1; j < 4; ++j)
+                sum -= m[row][j] * y[j];
+            y[row] = sum / m[row][row];
+        }
+        const C u = 1.0 - (double) k * y[3];
+        C out;
+        switch (type)
+        {
+            case highPass: out = u - (steep ? y[3] : y[1]); break;
+            case bandPass: out = steep ? y[0] - y[3] : y[0] - y[1]; break;
+            default:       out = steep ? y[3] : y[1]; break;
+        }
+        return (float) (std::abs (out) * (double) outputGain);
+    }
 }

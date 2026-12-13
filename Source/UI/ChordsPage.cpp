@@ -7,28 +7,36 @@ namespace
     constexpr int cardHeight = 124, cardGap = 10;
     constexpr float cardRadius = 12.0f;
 
-    // The roll row: [<] [Roll] [>]  [Key] [Mood] [Length]
-    constexpr int arrow = 34, rollWidth = 230, menuWidth = 124, lengthWidth = 112, gap = 6, groupGap = 16;
-    constexpr int rowWidth = arrow + gap + rollWidth + gap + arrow + groupGap + menuWidth + gap + menuWidth + gap + lengthWidth;
+    // The roll row: [<] [Roll] [>]  [Key] [Mood] [Length] [Style]
+    constexpr int arrow = 34, rollWidth = 220, menuWidth = 118, lengthWidth = 104, gap = 6, groupGap = 16;
+    constexpr int rowWidth = arrow + gap + rollWidth + gap + arrow + groupGap + menuWidth + gap + menuWidth + gap + lengthWidth + gap + menuWidth;
 
     juce::String keyChoiceName (int key)  { return key == Chords::anyKey ? juce::String ("Any key") : juce::String ("Key of ") + Chords::keyNames[(size_t) key]; }
     juce::String lengthName (int length)  { return juce::String (length) + " chords"; }
+    juce::String lineWord (int kind)      { return kind == (int) Chords::Line::bassline ? "bassline" : "melody"; }
 }
 
 //==============================================================================
 ChordsPage::ChordsPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
-    : processor (p), drag (p)
+    : processor (p), drag (p, false), lineDrag (p, true)
 {
     mood = Settings::loadChordMood();
     key = Settings::loadChordKey();
     length = Settings::loadChordLength();
+    style = Settings::loadChordStyle();
+    lineKind = Settings::loadLineKind();
 
     for (juce::Component* c : { (juce::Component*) &back, (juce::Component*) &roll, (juce::Component*) &forward,
                                 (juce::Component*) &keyMenu, (juce::Component*) &moodMenu, (juce::Component*) &lengthMenu,
-                                (juce::Component*) &play, (juce::Component*) &drag, (juce::Component*) &save })
+                                (juce::Component*) &styleMenu, (juce::Component*) &play, (juce::Component*) &drag,
+                                (juce::Component*) &save, (juce::Component*) &lineRoll, (juce::Component*) &lineMenu,
+                                (juce::Component*) &lineDrag })
         addAndMakeVisible (c);
 
-    roll.onClick = [this] { processor.rollProgression ((Chords::Mood) mood, key, length); };
+    roll.onClick = [this] { processor.rollProgression ((Chords::Mood) mood, key, length, (Chords::Style) style); };
+    lineRoll.onClick = [this] { processor.rollLine ((Chords::Line) lineKind); };
+    styleMenu.onClick = [this] { showMenu (3); };
+    lineMenu.onClick = [this] { showMenu (4); };
     back.onClick = [this] { processor.backToProgression(); };
     forward.onClick = [this] { processor.forwardToProgression(); };
     keyMenu.onClick = [this] { showMenu (0); };
@@ -53,11 +61,20 @@ ChordsPage::ChordsPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (moodMenu, "Mood: the feel of the chords. Happy and Epic are bright and big, Sad and Dark are minor, Dreamy and Chill use "
                             "richer jazzy chords. Any mood picks one at random.");
     registerHelp (lengthMenu, "Length: 4 or 8 chords, a bar each.");
+    registerHelp (styleMenu, "Style: how the chords are played. Block holds them for the bar, Pulse repeats them in eighths, Strum rolls "
+                             "through them like a guitar and Arp plays them one note at a time. Picking one changes the progression "
+                             "you have; Any style picks one for each new roll.");
+    registerHelp (lineRoll, "Roll a melody (or a bassline): makes a new line that fits these chords. Roll again for another one. "
+                            "New progressions get a new line too, until you remove it.");
+    registerHelp (lineMenu, "Melody or Bassline: what the die next to it rolls. A melody sits above the chords; a bassline takes "
+                            "over the low end from them. Remove the line to go back to chords alone.");
+    registerHelp (lineDrag, "Drag the line: drag the melody or bassline into FL Studio on its own, to put it on another instrument.");
     registerHelp (play, "Play: hear the progression on LAPiZ's current sound, a bar per chord at your song's tempo. Click again to stop. "
                         "Change the sound while it plays to hear the chords on another one.");
-    registerHelp (drag, "Drag MIDI: drag this into FL Studio's playlist or piano roll to drop in the chords as notes you can edit. "
-                        "They work on any instrument, not just LAPiZ.");
-    registerHelp (save, "Save MIDI: saves the progression as a MIDI file in Documents\\LAPiZ\\Chords.");
+    registerHelp (drag, "Drag the chords: drag this into FL Studio's playlist or piano roll to drop in the chords, in their style, "
+                        "as notes you can edit. They work on any instrument, not just LAPiZ.");
+    registerHelp (save, "Save MIDI: saves the chords as a MIDI file in Documents\\LAPiZ\\Chords, and the melody or bassline as "
+                        "another file next to it.");
 
     processor.addChangeListener (this);
     refresh();
@@ -81,38 +98,60 @@ juce::File ChordsPage::chordsFolder()
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("LAPiZ").getChildFile ("Chords");
 }
 
-juce::File ChordsPage::writeDragFile (LapizAudioProcessor& p)
+juce::File ChordsPage::writeDragFile (LapizAudioProcessor& p, bool line)
 {
-    if (! p.hasProgression())
+    if (! p.hasProgression() || (line && p.getProgression().lineNotes.empty()))
         return {};
+    const auto& progression = p.getProgression();
     const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LAPiZ Chords")
-                          .getChildFile (Chords::fileName (p.getProgression()));
-    return Chords::writeMidi (p.getProgression(), p.getSongTempo(), file) ? file : juce::File();
+                          .getChildFile (Chords::fileName (progression, line));
+    const auto midi = line ? Chords::lineToMidi (progression, p.getSongTempo()) : Chords::toMidi (progression, p.getSongTempo());
+    return Chords::writeMidi (midi, file) ? file : juce::File();
 }
 
 void ChordsPage::saveMidi()
 {
     if (! processor.hasProgression())
         return;
-    const auto file = chordsFolder().getChildFile (Chords::fileName (processor.getProgression())).getNonexistentSibling (false);
-    status = Chords::writeMidi (processor.getProgression(), processor.getSongTempo(), file)
-                 ? "Saved to Documents\\LAPiZ\\Chords\\" + file.getFileName()
-                 : juce::String ("Couldn't save the MIDI file.");
-    repaint (statusArea);
+    const auto& progression = processor.getProgression();
+    const auto file = chordsFolder().getChildFile (Chords::fileName (progression)).getNonexistentSibling (false);
+    bool ok = Chords::writeMidi (progression, processor.getSongTempo(), file);
+    juce::String saved = file.getFileName();
+    if (ok && ! progression.lineNotes.empty())
+    {
+        const auto lineFile = chordsFolder().getChildFile (Chords::fileName (progression, true)).getNonexistentSibling (false);
+        ok = Chords::writeMidi (Chords::lineToMidi (progression, processor.getSongTempo()), lineFile);
+        saved << " and " << lineFile.getFileName();
+    }
+    status = ok ? "Saved " + saved + " in Documents\\LAPiZ\\Chords" : juce::String ("Couldn't save the MIDI file.");
+    statusTicks = 30 * 6;
+    repaint (titleArea);
 }
 
 void ChordsPage::refresh()
 {
     const bool has = processor.hasProgression();
+    const bool hasLine = has && ! processor.getProgression().lineNotes.empty();
     back.setEnabled (processor.canGoBackToProgression());
     forward.setEnabled (processor.canGoForwardToProgression());
     play.setEnabled (has);
     save.setEnabled (has);
     drag.setEnabled (has);
+    lineRoll.setEnabled (has);
+    lineDrag.setEnabled (hasLine);
     keyMenu.setButtonText (keyChoiceName (key));
     moodMenu.setButtonText (Chords::moodNames[(size_t) mood]);
     lengthMenu.setButtonText (lengthName (length));
+    // The style menu shows the progression's style, or Any style when that's what new rolls get.
+    styleMenu.setButtonText (style == 0 || ! has ? juce::String (Chords::styleNames[(size_t) style])
+                                                 : juce::String (Chords::styleNames[(size_t) processor.getProgression().style]));
+    if (hasLine)
+        lineKind = (int) processor.getProgression().line;
+    lineMenu.setButtonText (Chords::lineNames[(size_t) lineKind]);
+    lineRoll.setText ("Roll a " + lineWord (lineKind));
+    lineDrag.repaint();
     status = {};
+    statusTicks = 0;
     resized();
     repaint();
 }
@@ -135,12 +174,32 @@ void ChordsPage::showMenu (int which)
         for (int m = 0; m < (int) Chords::moodNames.size(); ++m)
             menu.addItem (200 + m, Chords::moodNames[(size_t) m], true, mood == m);
     }
-    else
+    else if (which == 2)
     {
         target = &lengthMenu;
         menu.addSectionHeader ("Length");
         for (int l : Chords::lengths)
             menu.addItem (300 + l, lengthName (l), true, length == l);
+    }
+    else if (which == 3)
+    {
+        target = &styleMenu;
+        const int current = processor.hasProgression() ? (int) processor.getProgression().style : -1;
+        menu.addSectionHeader ("Style");
+        menu.addItem (400, "Any style (each roll picks one)", true, style == 0);
+        menu.addSeparator();
+        for (int st = 1; st < (int) Chords::styleNames.size(); ++st)
+            menu.addItem (400 + st, Chords::styleNames[(size_t) st], true, style != 0 ? style == st : current == st);
+    }
+    else
+    {
+        target = &lineMenu;
+        const bool hasLine = processor.hasProgression() && ! processor.getProgression().lineNotes.empty();
+        menu.addSectionHeader ("Line");
+        menu.addItem (501, "Melody", true, lineKind == 1);
+        menu.addItem (502, "Bassline", true, lineKind == 2);
+        menu.addSeparator();
+        menu.addItem (500, "Remove the line", hasLine);
     }
 
     juce::Component::SafePointer<ChordsPage> safeThis (this);
@@ -148,6 +207,33 @@ void ChordsPage::showMenu (int which)
     {
         if (safeThis == nullptr || result <= 0)
             return;
+        auto& self = *safeThis;
+        if (result >= 500)
+        {
+            // A new kind rolls a new line straight away if you have one; Remove takes it away.
+            const bool hasLine = self.processor.hasProgression() && ! self.processor.getProgression().lineNotes.empty();
+            if (result == 500)
+                self.processor.rollLine (Chords::Line::none);
+            else
+            {
+                self.lineKind = result - 500;
+                if (hasLine && (int) self.processor.getProgression().line != self.lineKind)
+                    self.processor.rollLine ((Chords::Line) self.lineKind);
+            }
+            Settings::saveChordStyleAndLine (self.style, self.lineKind);
+            self.refresh();
+            return;
+        }
+        if (result >= 400)
+        {
+            // A style plays the progression you have that way, and new rolls too; Any style is for new rolls.
+            self.style = result - 400;
+            if (self.style != 0)
+                self.processor.setProgressionStyle ((Chords::Style) self.style);
+            Settings::saveChordStyleAndLine (self.style, self.lineKind);
+            self.refresh();
+            return;
+        }
         if (result >= 300)      safeThis->length = result - 300;
         else if (result >= 200) safeThis->mood = result - 200;
         else if (result >= 101) safeThis->key = result - 101;
@@ -162,6 +248,11 @@ void ChordsPage::timerCallback()
     const int playing = processor.getChordPlayer().getPlayingChord();
     const bool all = processor.getChordPlayer().isPlayingAll();
     const int shown = all ? playing + 100 : playing;
+    if (statusTicks > 0 && --statusTicks == 0)
+    {
+        status = {};
+        repaint (titleArea);
+    }
     if (shown != shownPlaying)
     {
         shownPlaying = shown;
@@ -202,21 +293,26 @@ void ChordsPage::resized()
     moodMenu.setBounds (row.removeFromLeft (menuWidth).reduced (0, 3));
     row.removeFromLeft (gap);
     lengthMenu.setBounds (row.removeFromLeft (lengthWidth).reduced (0, 3));
+    row.removeFromLeft (gap);
+    styleMenu.setBounds (row.removeFromLeft (menuWidth).reduced (0, 3));
 
     area.removeFromTop (6);
     titleArea = area.removeFromTop (24);
     area.removeFromTop (8);
 
-    // Bottom row: Play, the drag handle, Save MIDI and where it saved.
+    // Bottom row: Play, the chords' drag handle and Save MIDI on the left; the line's die, menu and drag handle on the right.
     auto bottom = area.removeFromBottom (40);
     area.removeFromBottom (12);
-    play.setBounds (bottom.removeFromLeft (110));
-    bottom.removeFromLeft (10);
-    drag.setBounds (bottom.removeFromLeft (250));
-    bottom.removeFromLeft (10);
-    save.setBounds (bottom.removeFromLeft (110));
-    bottom.removeFromLeft (14);
-    statusArea = bottom;
+    play.setBounds (bottom.removeFromLeft (96));
+    bottom.removeFromLeft (8);
+    drag.setBounds (bottom.removeFromLeft (218));
+    bottom.removeFromLeft (8);
+    save.setBounds (bottom.removeFromLeft (100));
+    lineDrag.setBounds (bottom.removeFromRight (176));
+    bottom.removeFromRight (8);
+    lineMenu.setBounds (bottom.removeFromRight (112).reduced (0, 3));
+    bottom.removeFromRight (6);
+    lineRoll.setBounds (bottom.removeFromRight (juce::jmin (190, bottom.getWidth() - 16)));
 
     cardsArea = area.removeFromTop (cardHeight);
     area.removeFromTop (12);
@@ -260,12 +356,22 @@ void ChordsPage::paint (juce::Graphics& g)
     const auto& progression = processor.getProgression();
     const int playing = processor.getChordPlayer().getPlayingChord();
 
-    // The title: key, mood and length, and which roll this is.
-    g.setColour (p.soft);
+    // The title: key, mood, length and style, and which roll this is. Just after Save MIDI, where the files went.
     g.setFont (Theme::regular (13.5f));
-    g.drawText (Chords::title (progression) + juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  "))
-                    + "Progression " + juce::String (processor.getProgressionNumber()) + " of " + juce::String (processor.getProgressionCount()),
-                titleArea, juce::Justification::centred);
+    if (status.isNotEmpty())
+    {
+        g.setColour (p.sound);
+        g.drawFittedText (status, titleArea, juce::Justification::centred, 1, 0.8f);
+    }
+    else
+    {
+        const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
+        g.setColour (p.soft);
+        g.drawText (Chords::title (progression) + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + Chords::styleNames[(size_t) progression.style]
+                        + (progression.lineNotes.empty() ? juce::String() : " + " + lineWord ((int) progression.line))
+                        + dot + "Progression " + juce::String (processor.getProgressionNumber()) + " of " + juce::String (processor.getProgressionCount()),
+                    titleArea, juce::Justification::centred);
+    }
 
     // The chord cards.
     const bool wide = progression.chords.size() <= 4;
@@ -317,24 +423,36 @@ void ChordsPage::paint (juce::Graphics& g)
         }
     }
 
-    // The notes over time, like a piano roll: a column per chord, a bar per note. The bass gets its own lane at the
-    // bottom, so the chords above have room to show how each note moves to the next.
+    // The notes over time, like a piano roll: a column per chord, a bar per note, drawn where and as long as it
+    // plays, so the style shows. The low notes (the chords' bass, or the bassline) get their own lane at the bottom,
+    // so the chords above have room to show how each note moves to the next. A melody is drawn in its own color.
     const auto roll = rollArea.toFloat();
     g.setColour (p.well);
     Theme::fillSquircle (g, roll, cardRadius);
+
+    const auto chordNotes = Chords::chordNotes (progression);
+    const auto& line = progression.lineNotes;
+    const bool bassline = progression.line == Chords::Line::bassline && ! line.empty();
+    constexpr int split = 48; // below this, a note goes in the bass lane
     int lowest = 127, highest = 0;
-    for (const auto& c : progression.chords)
-        for (size_t n = 1; n < c.notes.size(); ++n)
-        {
-            lowest = juce::jmin (lowest, c.notes[n]);
-            highest = juce::jmax (highest, c.notes[n]);
-        }
+    auto widen = [&] (const std::vector<Chords::Note>& notes) { for (const auto& n : notes) if (n.note >= split) { lowest = juce::jmin (lowest, n.note); highest = juce::jmax (highest, n.note); } };
+    widen (chordNotes);
+    widen (line);
+    if (lowest > highest)
+    {
+        lowest = 60;
+        highest = 72;
+    }
+    const int bassLowest = 27, bassHighest = bassline ? Chords::bassHigh : 39;
+
     auto inner = roll.reduced (14.0f, 12.0f);
-    auto bassLane = inner.removeFromBottom (inner.getHeight() * 0.2f);
+    auto bassLane = inner.removeFromBottom (inner.getHeight() * (bassline ? 0.3f : 0.2f));
     inner.removeFromBottom (8.0f);
     const float rowHeight = inner.getHeight() / (float) (highest - lowest + 1);
-    const float bassRow = bassLane.getHeight() / 12.0f;
-    const float column = inner.getWidth() / (float) progression.chords.size();
+    const float bassRow = bassLane.getHeight() / (float) (bassHighest - bassLowest + 1);
+    const double beats = Chords::totalBeats (progression);
+    const float beatWidth = (float) (inner.getWidth() / beats);
+    const float column = beatWidth * (float) Chords::beatsPerChord;
 
     g.setColour (p.edge);
     g.drawHorizontalLine ((int) (bassLane.getY() - 4.0f), inner.getX(), inner.getRight());
@@ -351,32 +469,32 @@ void ChordsPage::paint (juce::Graphics& g)
             g.setColour (p.edge);
             g.drawVerticalLine ((int) x, roll.getY() + 8.0f, roll.getBottom() - 8.0f);
         }
-        const auto& c = progression.chords[i];
-        for (size_t n = 0; n < c.notes.size(); ++n)
-        {
-            juce::Rectangle<float> bar;
-            if (n == 0)
-            {
-                const float y = bassLane.getBottom() - (float) (c.notes[n] - 27) * bassRow;
-                bar = juce::Rectangle<float> (x + 4.0f, 0.0f, column - 8.0f, juce::jmax (7.0f, bassRow - 1.0f)).withCentre ({ x + column * 0.5f, y + bassRow * 0.5f });
-            }
-            else
-            {
-                const float y = inner.getBottom() - (float) (c.notes[n] - lowest + 1) * rowHeight;
-                bar = juce::Rectangle<float> (x + 4.0f, 0.0f, column - 8.0f, juce::jmax (7.0f, rowHeight - 1.0f)).withCentre ({ x + column * 0.5f, y + rowHeight * 0.5f });
-            }
-            g.setColour (n == 0 ? p.sound.darker (0.3f) : p.sound);
-            g.fillRoundedRectangle (bar, 3.0f);
-        }
     }
 
-    // Where Save MIDI put the file.
-    if (status.isNotEmpty())
+    auto drawNote = [&] (const Chords::Note& n, juce::Colour colour)
     {
-        g.setColour (p.soft);
-        g.setFont (Theme::regular (12.5f));
-        g.drawFittedText (status, statusArea, juce::Justification::centredLeft, 2);
-    }
+        const float x = inner.getX() + (float) n.start * beatWidth;
+        const float w = juce::jmax (3.0f, (float) n.length * beatWidth - 2.0f);
+        juce::Rectangle<float> bar;
+        if (n.note < split)
+        {
+            const float y = bassLane.getBottom() - (float) (n.note - bassLowest + 1) * bassRow;
+            bar = juce::Rectangle<float> (x + 1.0f, y + bassRow * 0.5f - juce::jmax (6.0f, bassRow - 1.0f) * 0.5f, w, juce::jmax (6.0f, bassRow - 1.0f));
+        }
+        else
+        {
+            const float y = inner.getBottom() - (float) (n.note - lowest + 1) * rowHeight;
+            const float h = juce::jmax (5.0f, juce::jmin (12.0f, rowHeight - 1.0f));
+            bar = juce::Rectangle<float> (x + 1.0f, y + rowHeight * 0.5f - h * 0.5f, w, h);
+        }
+        g.setColour (colour);
+        g.fillRoundedRectangle (bar, juce::jmin (3.0f, bar.getHeight() * 0.4f));
+    };
+    for (const auto& n : chordNotes)
+        drawNote (n, n.note < split ? p.sound.darker (0.3f) : p.sound);
+    const auto lineColour = bassline ? p.sound.darker (0.3f).interpolatedWith (p.ink, 0.35f) : p.motion;
+    for (const auto& n : line)
+        drawNote (n, lineColour);
 }
 
 //==============================================================================
@@ -404,14 +522,17 @@ void ChordsPage::DragHandle::paint (juce::Graphics& g)
 
     g.setColour (p.ink.withAlpha (alpha));
     g.setFont (Theme::bold (13.5f));
-    g.drawText ("Drag MIDI into FL Studio", r.withTrimmedLeft (40.0f), juce::Justification::centredLeft);
+    const auto* kind = processor.hasProgression() && ! processor.getProgression().lineNotes.empty()
+                           ? Chords::lineNames[(size_t) processor.getProgression().line] : "Line";
+    g.drawFittedText (line ? juce::String ("Drag ") + juce::String (kind).toLowerCase() + " into FL" : juce::String ("Drag chords into FL Studio"),
+                      r.withTrimmedLeft (40.0f).withTrimmedRight (8.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.85f);
 }
 
 void ChordsPage::DragHandle::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging || ! isEnabled() || e.getDistanceFromDragStart() < 4)
         return;
-    const auto file = writeDragFile (processor);
+    const auto file = writeDragFile (processor, line);
     if (file == juce::File())
         return;
     dragging = true;

@@ -170,6 +170,20 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // Which parts of the sound the die keeps (Surprise::Lock bits; 0 rolls everything).
+    inline int loadRollLocks()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 63, file.getIntValue ("rollLocks", 0));
+    }
+
+    inline void saveRollLocks (int locks)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("rollLocks", locks);
+        file.saveIfNeeded();
+    }
+
     // The Chords page's choices: the mood (an index into Chords::moodNames, 0 is Any), the key (-1 is Any,
     // else 0 = C to 11 = B) and how many chords (4 or 8).
     inline int loadChordMood()
@@ -188,6 +202,28 @@ namespace Settings
     {
         juce::PropertiesFile file (fileOptions());
         return file.getIntValue ("chordLength", 4) >= 8 ? 8 : 4;
+    }
+
+    // The Chords page's style (an index into Chords::styleNames, 0 is Any) and the kind of line its die rolls
+    // (1 melody, 2 bassline).
+    inline int loadChordStyle()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 4, file.getIntValue ("chordStyle", 0));
+    }
+
+    inline int loadLineKind()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (1, 2, file.getIntValue ("chordLine", 1));
+    }
+
+    inline void saveChordStyleAndLine (int style, int line)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("chordStyle", style);
+        file.setValue ("chordLine", line);
+        file.saveIfNeeded();
     }
 
     inline void saveChordChoices (int mood, int key, int length)

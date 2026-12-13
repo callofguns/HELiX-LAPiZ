@@ -412,7 +412,7 @@ static int saveWavesSnapshot (const juce::File& file)
 }
 
 // LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
-//                [preset=<name>] [size=<percent>]:
+//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline] [locked]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
 static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& options)
 {
@@ -455,8 +455,16 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     if (options.contains ("chords"))
     {
         // A progression, with its second chord playing (lit on the piano below).
+        // style=<Block|Pulse|Strum|Arp> plays it in that style; line=melody or line=bassline adds a line.
         juce::Random random (11);
-        processor.rollProgression (random, Chords::Mood::dreamy, 9, 4);
+        auto style = Chords::Style::block;
+        for (auto& option : options)
+            for (int st = 1; st < (int) Chords::styleNames.size(); ++st)
+                if (option.equalsIgnoreCase (juce::String ("style=") + Chords::styleNames[(size_t) st]))
+                    style = (Chords::Style) st;
+        processor.rollProgression (random, Chords::Mood::dreamy, 9, 4, style);
+        if (options.contains ("line=melody"))   processor.rollLine (random, Chords::Line::melody);
+        if (options.contains ("line=bassline")) processor.rollLine (random, Chords::Line::bassline);
         for (int n : processor.getProgression().chords[1].notes)
             processor.getKeyboardState().noteOn (1, n, 0.8f);
     }
@@ -476,6 +484,8 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     Settings::saveView (options.contains ("play") ? "play" : options.contains ("chords") ? "chords" : "edit"); // "play" pictures the Play view
     Settings::saveLook (daylight ? Theme::Look::daylight : Theme::Look::dark);
     Settings::saveWindowScale (1.0f);
+    const auto previousLocks = Settings::loadRollLocks();
+    Settings::saveRollLocks (options.contains ("locked") ? (Surprise::lockWave | Surprise::lockFilter) : 0); // "locked": the padlock on
 
     int result = 1;
     {
@@ -499,6 +509,7 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     Settings::savePage (previousPage);
     Settings::saveLook (previousLook);
     Settings::saveWindowScale (previousScale);
+    Settings::saveRollLocks (previousLocks);
     Theme::currentLook() = previousLook;
     return result;
 }
@@ -1163,6 +1174,74 @@ int main (int argc, char** argv)
 
         check (kindsOk, "a roll type makes that kind of sound (pads and textures swell in, the others start quickly)");
         check (kindsPlay, "every roll type is audible and below full scale");
+
+        // Locks: the die keeps the locked parts exactly and rolls the rest.
+        {
+            auto value = [] (LapizAudioProcessor& p, const char* id) { auto* q = p.getState().getParameter (id); return q->convertFrom0to1 (q->getValue()); };
+            LapizAudioProcessor processor;
+            juce::Random random (404);
+            processor.loadSurprise (random, Surprise::Kind::pad);
+            const int table = processor.getTableChoice().factoryIndex;
+            std::vector<float> kept;
+            for (int lock : { 0, 2, 5 })
+                for (const char* id : Surprise::lockedControls (lock))
+                    kept.push_back (value (processor, id));
+            const float cutoffBefore = value (processor, "cutoff");
+            processor.setRollLocks (Surprise::lockWave | Surprise::lockFilter | Surprise::lockEffects);
+            bool keptAll = true, rolledOthers = false;
+            for (int roll = 0; roll < 8; ++roll)
+            {
+                processor.loadSurprise (random, Surprise::Kind::pluck);
+                size_t k = 0;
+                for (int lock : { 0, 2, 5 })
+                    for (const char* id : Surprise::lockedControls (lock))
+                        keptAll = keptAll && std::abs (value (processor, id) - kept[k++]) < 1.0e-4f;
+                keptAll = keptAll && processor.getTableChoice().factoryIndex == table && processor.isOnRoll();
+                rolledOthers = rolledOthers || value (processor, "attack") < 0.05f; // a pluck's envelope, not the pad's
+            }
+            check (keptAll && rolledOthers && std::abs (value (processor, "cutoff") - cutoffBefore) < 1.0e-3f,
+                   "locked parts (here the wave, filter and effects) stay exactly as they were, and the rest is rolled");
+
+            // A drawn wavetable stays when the Wave is locked.
+            std::vector<Wavetable::Frame> frames (2, Wavetable::Frame ((size_t) Wavetable::tableSize, 0.0f));
+            for (int i = 0; i < Wavetable::tableSize; ++i)
+            {
+                frames[0][(size_t) i] = std::sin (juce::MathConstants<float>::twoPi * (float) i / (float) Wavetable::tableSize);
+                frames[1][(size_t) i] = i < Wavetable::tableSize / 2 ? 0.8f : -0.8f;
+            }
+            processor.setDrawnTable (frames, "Locked drawing");
+            processor.setRollLocks (Surprise::lockWave);
+            processor.loadSurprise (random);
+            const bool drawingKept = processor.getTableChoice().kind == TableChoice::Kind::drawn;
+            processor.setRollLocks (0);
+            processor.loadSurprise (random);
+            check (drawingKept && processor.getTableChoice().kind == TableChoice::Kind::factory,
+                   "a drawn wavetable stays with the Wave locked, and is rolled again once it's unlocked");
+
+            // Locked parts from one kind on a roll of another still play at a good level.
+            bool lockedPlay = true;
+            float loudest = 0.0f;
+            double quietest = 1.0;
+            for (int seed = 1; seed <= 120; ++seed)
+            {
+                const int locks = 1 + (seed * 37) % ((1 << Surprise::numLocks) - 1);
+                const auto level = playChord ([seed, locks] (LapizAudioProcessor& p)
+                {
+                    juce::Random r (seed * 7919);
+                    p.loadSurprise (r, (Surprise::Kind) (1 + seed % 8));
+                    p.setRollLocks (locks);
+                    p.loadSurprise (r, (Surprise::Kind) (1 + (seed * 5 + 3) % 8));
+                });
+                const bool ok = level.finite && level.rms > 0.005 && level.peak < 1.0f;
+                if (! ok)
+                    std::cout << "      locked roll " << seed << " (locks " << locks << "): peak " << level.peak << ", rms " << level.rms << std::endl;
+                lockedPlay = lockedPlay && ok;
+                loudest = std::max (loudest, level.peak);
+                quietest = std::min (quietest, level.rms);
+            }
+            std::cout << "      120 rolls with locks: loudest peak " << loudest << ", quietest rms " << quietest << std::endl;
+            check (lockedPlay, "rolls with locks are audible and below full scale, whatever they keep");
+        }
     }
 
     // ---- Roll history: back and forward through your rolls ----
@@ -2299,6 +2378,152 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- Filter circuits: the Diode ----
+    {
+        constexpr float diode = (float) Circuits::diode;
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
+        {
+            const size_t start = (size_t) (fromSeconds * testSampleRate), end = (size_t) (toSeconds * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        auto db = [] (double ratio) { return 20.0 * std::log10 (std::max (ratio, 1.0e-12)); };
+
+        bool stable = true;
+        float worstPeak = 0.0f;
+        for (float type : { 0.0f, 1.0f, 2.0f })
+            for (float steep : { 0.0f, 1.0f })
+                for (float cutoff : { 60.0f, 700.0f, 5000.0f, 20000.0f })
+                    for (int note : { 24, noteA3, noteHigh })
+                    {
+                        const auto m = measure (renderSamples ({ { "circuit", diode }, { "filterType", type }, { "filterSlope", steep },
+                                                                 { "cutoff", cutoff }, { "resonance", 1.0f }, { "analog", 1.0f } },
+                                                               note, 0.3f, 0.2f), 0.3f);
+                        stable = stable && m.allFinite;
+                        worstPeak = std::max (worstPeak, m.peak);
+                    }
+        std::cout << "Diode at full Emphasis and Analog: loudest peak " << worstPeak << std::endl;
+        check (stable && worstPeak < 1.5f, "the Diode stays stable and in bounds at every setting");
+
+        const double cleanRms = render ({ { "cutoff", 3000.0f } }).rms;
+        const double diodeRms = render ({ { "circuit", diode }, { "cutoff", 3000.0f } }).rms;
+        std::cout << "Diode vs Clean at 3 kHz: " << db (diodeRms / cleanRms) << " dB" << std::endl;
+        check (std::abs (db (diodeRms / cleanRms)) < 3.0, "the Diode plays about as loud as Clean");
+
+        // The curve on screen matches what it plays, below, around and above the cutoff.
+        {
+            const float cutoff = 1500.0f;
+            const auto quiet = renderSamples ({ { "circuit", diode }, { "cutoff", cutoff }, { "filterSlope", 1.0f },
+                                                { "resonance", 0.5f }, { "position", 2.0f / 3.0f } }, noteA3, 0.5f, 0.1f);
+            const auto open = renderSamples ({ { "position", 2.0f / 3.0f } }, noteA3, 0.5f, 0.1f);
+            const float k = Circuits::diodeFeedback (0.5f);
+            // Close up to the resonance; far above it the stages saturate a little even on a quiet note (the drawing
+            // leaves that out, as the Ladder's does), so a few dB more is cut there than drawn.
+            double worst = 0.0, worstFar = 0.0;
+            for (double hz : { 220.0, 1320.0, 2200.0, 4400.0 })
+            {
+                const double heard = amplitudeAt (quiet, hz, 0.2, 0.45) / amplitudeAt (open, hz, 0.2, 0.45);
+                const double drawn = FilterMath::diodeMagnitudeAt (FilterMath::lowPass, true, (float) hz, cutoff, k,
+                                                                   Circuits::Ladder::diodeOutputGain (FilterMath::lowPass, true, k),
+                                                                   Circuits::diodeCoupling, Circuits::diodeCutoffScale, testSampleRate);
+                std::cout << "Diode curve at " << hz << " Hz: plays " << db (heard) << " dB, drawn " << db (drawn) << " dB" << std::endl;
+                (hz > 3000.0 ? worstFar : worst) = std::max (hz > 3000.0 ? worstFar : worst, std::abs (db (heard) - db (drawn)));
+            }
+            check (worst < 1.5 && worstFar < 5.0, "the Diode's curve on screen matches what it plays");
+        }
+
+        // Its character: Emphasis rings, and it's a different sound from the Ladder at the same settings.
+        {
+            const auto plain = renderSamples ({ { "circuit", diode }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f } }, noteA3, 0.5f, 0.1f);
+            const auto strong = renderSamples ({ { "circuit", diode }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f }, { "resonance", 0.9f } }, noteA3, 0.5f, 0.1f);
+            const auto ladder = renderSamples ({ { "circuit", (float) Circuits::ladder }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f }, { "resonance", 0.9f } }, noteA3, 0.5f, 0.1f);
+            double ringBest = -100.0, differs = 0.0;
+            for (int h = 5; h <= 10; ++h)
+            {
+                const double hz = 220.0 * h;
+                ringBest = std::max (ringBest, db (amplitudeAt (strong, hz, 0.2, 0.45) / amplitudeAt (plain, hz, 0.2, 0.45)));
+                differs = std::max (differs, std::abs (db (amplitudeAt (strong, hz, 0.2, 0.45) / amplitudeAt (ladder, hz, 0.2, 0.45))));
+            }
+            std::cout << "Diode Emphasis 90 %: rings up to " << ringBest << " dB; differs from the Ladder by up to " << differs << " dB" << std::endl;
+            check (ringBest > 8.0 && differs > 3.0, "Emphasis on the Diode rings, with its own sound, not the Ladder's");
+        }
+
+        // Switching between all three circuits while a note plays stays smooth.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "resonance", 0.8f);
+            setParam (processor, "cutoff", 900.0f);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            float peak = 0.0f;
+            for (int block = 0; block < 300; ++block)
+            {
+                juce::MidiBuffer midi;
+                if (block == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 45, 0.8f), 0);
+                if (block % 10 == 5)
+                    setParam (processor, "circuit", (float) ((block / 10) % 3));
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                peak = std::max (peak, buffer.getMagnitude (0, blockSize));
+            }
+            check (std::isfinite (peak) && peak < 1.0f, "switching between Clean, Ladder and Diode during a note is smooth");
+        }
+    }
+
+    // ---- Distortion: Soft and Overdrive ----
+    {
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz)
+        {
+            const size_t start = (size_t) (0.2 * testSampleRate), end = (size_t) (0.45 * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        check ((int) LapizAudioProcessor().getState().getRawParameterValue ("distCircuit")->load() == Effects::softClip,
+               "the distortion's Soft circuit is the default");
+
+        // Overdrive keeps the lows clean: a low sine plus a mid sine, driven hard. Soft crushes the low one into
+        // harmonics; Overdrive passes it with far less, while the mids still break up.
+        auto drive = [] (float circuit)
+        {
+            const auto low = renderSamples ({ { "position", 0.0f }, { "distOn", 1.0f }, { "distCircuit", circuit }, { "distDrive", 0.8f },
+                                              { "distTone", 1.0f }, { "distMix", 1.0f } }, 33, 0.5f, 0.1f); // 55 Hz
+            return low;
+        };
+        const auto soft = drive (0.0f), pedal = drive (1.0f);
+        const double softThird = amplitudeAt (soft, 165.0) / amplitudeAt (soft, 55.0);
+        const double pedalThird = amplitudeAt (pedal, 165.0) / amplitudeAt (pedal, 55.0);
+        const auto mid = renderSamples ({ { "position", 0.0f }, { "distOn", 1.0f }, { "distCircuit", 1.0f }, { "distDrive", 0.8f },
+                                          { "distTone", 1.0f }, { "distMix", 1.0f } }, 81, 0.5f, 0.1f); // 880 Hz
+        const double midThird = amplitudeAt (mid, 2640.0) / amplitudeAt (mid, 880.0);
+        std::cout << "Distortion on a 55 Hz sine, third harmonic: Soft " << 20.0 * std::log10 (softThird) << " dB, Overdrive "
+                  << 20.0 * std::log10 (pedalThird) << " dB; Overdrive at 880 Hz " << 20.0 * std::log10 (midThird) << " dB" << std::endl;
+        check (pedalThird < softThird * 0.3 && midThird > pedalThird * 3.0, "Overdrive leaves the lows clean and breaks up the mids");
+
+        bool levelsOk = true;
+        for (float driveAmount : { 0.0f, 0.5f, 1.0f })
+        {
+            const auto s = measure (renderSamples ({ { "distOn", 1.0f }, { "distCircuit", 1.0f }, { "distDrive", driveAmount } }, noteA3, 0.5f, 0.2f), 0.5f);
+            const auto c = measure (renderSamples ({ { "distOn", 1.0f }, { "distCircuit", 0.0f }, { "distDrive", driveAmount } }, noteA3, 0.5f, 0.2f), 0.5f);
+            std::cout << "Overdrive vs Soft at Drive " << driveAmount << ": " << 20.0 * std::log10 (s.rms / c.rms) << " dB, peak " << s.peak << std::endl;
+            levelsOk = levelsOk && s.allFinite && s.peak < 1.0f && std::abs (20.0 * std::log10 (s.rms / c.rms)) < 4.0;
+        }
+        check (levelsOk, "Overdrive plays about as loud as Soft at any Drive");
+    }
+
     // ---- Chords: the chord progression generator ----
     {
         using namespace Chords;
@@ -2525,6 +2750,246 @@ int main (int argc, char** argv)
             for (int n = 0; n < 128; ++n)
                 clean = clean && ! processor.getKeyboardState().isNoteOn (1, n);
             check (clean, "rolling new chords while they play leaves no notes stuck");
+        }
+
+        // ---- Styles ----
+        {
+            juce::Random random (31);
+            bool blockOk = true, pulseOk = true, strumOk = true, arpOk = true, inChordOk = true, inBarOk = true;
+            for (int roll = 0; roll < 40; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, roll % 2 == 0 ? 4 : 8);
+                for (int st = 1; st < (int) styleNames.size(); ++st)
+                {
+                    p.style = (Style) st;
+                    const auto notes = chordNotes (p);
+                    for (size_t i = 0; i < p.chords.size(); ++i)
+                    {
+                        const auto& c = p.chords[i];
+                        const double bar = 4.0 * (double) i;
+                        std::vector<Note> mine;
+                        for (const auto& n : notes)
+                            if (n.start >= bar && n.start < bar + 4.0)
+                                mine.push_back (n);
+                        std::set<double> onsets;
+                        for (const auto& n : mine)
+                        {
+                            onsets.insert (std::round (n.start * 1000.0) / 1000.0);
+                            inChordOk = inChordOk && std::find (c.notes.begin(), c.notes.end(), n.note) != c.notes.end();
+                            inBarOk = inBarOk && n.length > 0.0 && n.end() <= bar + 4.0 + 1.0e-9 && n.velocity >= 1 && n.velocity <= 127;
+                        }
+                        if (p.style == Style::block)
+                            blockOk = blockOk && mine.size() == c.notes.size() && onsets.size() == 1;
+                        if (p.style == Style::pulse)
+                            pulseOk = pulseOk && onsets.size() == 8;
+                        if (p.style == Style::strum)
+                            strumOk = strumOk && onsets.size() > (size_t) 6; // six strums, each rolled across its notes
+                        if (p.style == Style::arp)
+                        {
+                            // One note at a time above the bass, and every note of the chord gets its turn.
+                            std::vector<Note> upper;
+                            for (const auto& n : mine)
+                                if (n.note != c.notes.front())
+                                    upper.push_back (n);
+                            std::sort (upper.begin(), upper.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+                            for (size_t k = 1; k < upper.size(); ++k)
+                                arpOk = arpOk && upper[k - 1].end() <= upper[k].start + 1.0e-9;
+                            std::set<int> played;
+                            for (const auto& n : upper)
+                                played.insert (n.note);
+                            arpOk = arpOk && played.size() == c.notes.size() - 1;
+                        }
+                    }
+                }
+            }
+            check (blockOk, "Block holds each chord for its bar");
+            check (pulseOk, "Pulse plays each chord in eighths");
+            check (strumOk, "Strum rolls through each chord's notes, six strums a bar");
+            check (arpOk, "Arp plays the notes above the bass one at a time, and every one of them");
+            check (inChordOk && inBarOk, "every style plays only the chord's own notes, inside its bar");
+
+            // Any style picks every style over many rolls; a specific one is kept.
+            std::set<int> stylesSeen;
+            for (int roll = 0; roll < 60; ++roll)
+                stylesSeen.insert ((int) make (random, Mood::any, anyKey, 4, Style::any).style);
+            check (stylesSeen.size() == styleNames.size() - 1 && make (random, Mood::any, anyKey, 4, Style::arp).style == Style::arp,
+                   "Any style picks among all the styles, and a picked style is kept");
+
+            // The MIDI file has every note of the style, in time.
+            auto p = make (random, Mood::happy, 2, 4, Style::strum);
+            const auto expected = chordNotes (p);
+            const auto midi = toMidi (p, 120.0);
+            int ons = 0;
+            bool timesOk = true;
+            const auto* track = midi.getTrack (0);
+            for (int e = 0; track != nullptr && e < track->getNumEvents(); ++e)
+            {
+                const auto& m = track->getEventPointer (e)->message;
+                if (! m.isNoteOn())
+                    continue;
+                bool found = false;
+                for (const auto& n : expected)
+                    found = found || (n.note == m.getNoteNumber() && std::abs (n.start * ticksPerBeat - m.getTimeStamp()) < 1.0);
+                timesOk = timesOk && found;
+                ++ons;
+            }
+            check (ons == (int) expected.size() && timesOk, "the MIDI file plays the chords in their style, every note in its place");
+        }
+
+        // ---- Melodies and basslines ----
+        {
+            juce::Random random (57);
+            bool rangeOk = true, monoOk = true, strongOk = true, endOk = true, scaleOk = true, timeOk = true;
+            int scaleNotes = 0, allNotes = 0;
+            for (int roll = 0; roll < 60; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, roll % 3 == 0 ? 8 : 4);
+                rollLine (random, p, Line::melody);
+                const auto& m = p.lineNotes;
+                if (m.empty())
+                {
+                    rangeOk = false;
+                    continue;
+                }
+                for (size_t k = 0; k < m.size(); ++k)
+                {
+                    const auto& n = m[k];
+                    const auto& chord = p.chords[(size_t) juce::jlimit (0, (int) p.chords.size() - 1, (int) (n.start / 4.0))];
+                    rangeOk = rangeOk && n.note >= melodyLow && n.note <= melodyHigh;
+                    timeOk = timeOk && n.start >= 0.0 && n.end() <= totalBeats (p) + 1.0e-9;
+                    if (k > 0)
+                        monoOk = monoOk && m[k - 1].end() <= n.start + 1.0e-9;
+                    const double inBar = std::fmod (n.start, 4.0);
+                    if (inBar == 0.0 || inBar == 2.0)
+                        strongOk = strongOk && inChord (n.note, chord);
+                    ++allNotes;
+                    if (inScale (n.note, p) || inChord (n.note, chord))
+                        ++scaleNotes;
+                }
+                endOk = endOk && inChord (m.back().note, p.chords.back()) && m.back().end() > totalBeats (p) - 1.0;
+            }
+            scaleOk = scaleNotes == allNotes;
+            check (rangeOk && timeOk, "melodies sit above the chords, inside the progression");
+            check (monoOk, "a melody plays one note at a time");
+            check (strongOk, "melodies land on a note of the chord on beats 1 and 3");
+            check (scaleOk, "every melody note is in the key or in its chord");
+            check (endOk, "melodies end on a note of the last chord, held");
+
+            // Basslines: low, one note at a time, the chord's root on every downbeat.
+            bool bassRange = true, bassMono = true, bassRoots = true;
+            for (int roll = 0; roll < 60; ++roll)
+            {
+                auto p = make (random, Mood::any, anyKey, 4);
+                rollLine (random, p, Line::bassline);
+                const auto& b = p.lineNotes;
+                for (size_t k = 0; k < b.size(); ++k)
+                {
+                    bassRange = bassRange && b[k].note >= bassLow && b[k].note <= bassHigh;
+                    if (k > 0)
+                        bassMono = bassMono && b[k - 1].end() <= b[k].start + 1.0e-9;
+                    if (std::fmod (b[k].start, 4.0) == 0.0)
+                        bassRoots = bassRoots && b[k].note % 12 == p.chords[(size_t) (b[k].start / 4.0)].root;
+                }
+                bassRoots = bassRoots && b.size() >= p.chords.size();
+            }
+            check (bassRange && bassMono, "basslines are low and play one note at a time");
+            check (bassRoots, "basslines play each chord's root on its downbeat");
+
+            // With a bassline the chords leave the low root to it; with a melody they keep it.
+            auto p = make (random, Mood::happy, 0, 4);
+            rollLine (random, p, Line::bassline);
+            bool noLowRoot = true;
+            for (const auto& n : chordNotes (p))
+                noLowRoot = noLowRoot && n.note >= 48;
+            rollLine (random, p, Line::melody);
+            bool lowRoot = false;
+            for (const auto& n : chordNotes (p))
+                lowRoot = lowRoot || n.note < 48;
+            check (noLowRoot && lowRoot, "a bassline takes over the low end from the chords; a melody doesn't");
+
+            // Lines vary, and the line's MIDI file holds just the line.
+            juce::StringArray lines;
+            for (int roll = 0; roll < 20; ++roll)
+            {
+                rollLine (random, p, Line::melody);
+                juce::String text;
+                for (const auto& n : p.lineNotes)
+                    text << n.note << "@" << n.start << " ";
+                lines.addIfNotAlreadyThere (text);
+            }
+            const auto lineMidi = lineToMidi (p, 100.0);
+            int lineOns = 0;
+            for (int e = 0; lineMidi.getTrack (0) != nullptr && e < lineMidi.getTrack (0)->getNumEvents(); ++e)
+                lineOns += lineMidi.getTrack (0)->getEventPointer (e)->message.isNoteOn() ? 1 : 0;
+            check (lines.size() >= 18 && lineOns == (int) p.lineNotes.size() && fileName (p, true).startsWith ("LAPiZ Melody"),
+                   "every melody roll is different, and the melody saves as a MIDI file of its own");
+
+            // Style and line come back with the project; Remove takes the line away.
+            p.style = Style::pulse;
+            Progression back;
+            const bool read = fromXml (*toXml (p), back);
+            bool same = read && back.style == Style::pulse && back.line == Line::melody && back.lineNotes.size() == p.lineNotes.size();
+            for (size_t k = 0; same && k < p.lineNotes.size(); ++k)
+                same = back.lineNotes[k].note == p.lineNotes[k].note && std::abs (back.lineNotes[k].start - p.lineNotes[k].start) < 1.0e-6;
+            rollLine (random, p, Line::none);
+            check (same && p.lineNotes.empty() && p.line == Line::none, "the style and the line are saved with the project, and the line can be removed");
+
+            // Older projects (no style, no line) open as held chords.
+            auto old = toXml (make (random));
+            old->removeAttribute ("style");
+            old->removeAttribute ("line");
+            Progression oldBack;
+            check (fromXml (*old, oldBack) && oldBack.style == Style::block && oldBack.line == Line::none,
+                   "projects from before styles open as held chords");
+        }
+
+        // The processor: a new roll keeps the line, the style menu restyles what you have, and Play plays the line
+        // on channel 2 so it never cuts a chord note short.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            juce::Random random (91);
+            processor.rollProgression (random, Mood::chill, 4, 4, Style::block);
+            processor.rollLine (random, Line::melody);
+            const auto firstChords = processor.getProgression().chords.size();
+            processor.setProgressionStyle (Style::arp);
+            const bool restyled = processor.getProgression().style == Style::arp && processor.getProgression().chords.size() == firstChords
+                                  && processor.getProgressionCount() == 1;
+            processor.rollProgression (random, Mood::chill, 4, 4, Style::pulse);
+            const bool keptLine = processor.getProgression().line == Line::melody && ! processor.getProgression().lineNotes.empty()
+                                  && processor.getProgression().style == Style::pulse;
+            processor.backToProgression();
+            const bool historyOk = processor.getProgression().style == Style::arp && processor.getProgression().line == Line::melody;
+            check (restyled && keptLine && historyOk, "a new style changes the progression you have; new rolls keep your melody");
+
+            auto& player = processor.getChordPlayer();
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            int chordOns = 0, lineOns = 0;
+            bool lineOnLineChannel = true;
+            player.playAll();
+            const int blocks = (int) (8.5 * testSampleRate) / blockSize; // 4 bars at 120 is 8 s
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (const auto meta : midi)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.isNoteOn())
+                        (m.getChannel() == 2 ? lineOns : chordOns)++;
+                }
+            }
+            int expectedLine = 0;
+            for (const auto& n : processor.getProgression().lineNotes)
+                expectedLine += n.start < 16.0 ? 1 : 0;
+            bool allOff = true;
+            for (int n = 0; n < 128; ++n)
+                allOff = allOff && ! processor.getKeyboardState().isNoteOnForChannels (0xffff, n);
+            lineOnLineChannel = lineOns == expectedLine;
+            check (chordOns == (int) chordNotes (processor.getProgression()).size() && lineOnLineChannel && allOff && player.getPlayingChord() == -1,
+                   "Play plays every note of the style and the melody, on time, and lets go of them all at the end");
         }
     }
 

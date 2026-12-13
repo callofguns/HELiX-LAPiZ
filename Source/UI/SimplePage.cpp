@@ -65,11 +65,13 @@ SimplePage::SimplePage (LapizAudioProcessor& processor, HelpRegistrar registerHe
     typeAttachment->sendInitialUpdate();
 
     // Filter circuit buttons
-    const char* circuitHelp[2] = {
+    const char* circuitHelp[3] = {
         "Clean circuit: LAPiZ's own smooth filter. Even and precise; turn up Analog to warm it up.",
         "Ladder circuit: a model of the classic transistor ladder filter in vintage synths. Fat and round, the lows thin out as "
         "you turn up Emphasis, and it saturates when pushed (more with Analog). Set the Slope to steep on the Play page for the "
-        "full 24 dB sound."
+        "full 24 dB sound.",
+        "Diode circuit: a model of the diode ladder filter in the little silver bass machines behind acid house. Softer and rounder "
+        "at the cutoff, squelchy and rubbery as you turn up Emphasis. Try it on a bass with the filter envelope moving Brightness."
     };
 
     circuitAttachment = std::make_unique<juce::ParameterAttachment> (
