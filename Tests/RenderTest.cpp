@@ -2684,6 +2684,11 @@ int main (int argc, char** argv)
             check (! fromXml (junk, untouched) && Chords::toXml (untouched)->toString() == second, "a broken saved progression is ignored");
         }
 
+        // The tests (and some hosts) make processors on the stack, and Windows gives a thread only 1 MB of it:
+        // a 72 KB processor crashed the Windows test run of 1.11 before it printed a word.
+        check (sizeof (LapizAudioProcessor) < 16 * 1024,
+               "The processor is small enough to make on the stack (" + juce::String ((int) sizeof (LapizAudioProcessor)) + " bytes)");
+
         // The player: a bar per chord at the song's tempo (120 with no host), on LAPiZ's sound, lit on the piano.
         {
             LapizAudioProcessor processor;

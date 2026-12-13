@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <memory>
 #include <cmath>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "Chords.h"
@@ -168,17 +169,26 @@ private:
         playingAll.store (false);
     }
 
+    // The note tables are big (about 66 KB together), so they live on the heap: a player, and the processor that holds
+    // one, stays small enough to sit on the stack (Windows gives a thread only 1 MB).
+    struct Tables
+    {
+        Notes pending, notes;
+        std::array<bool, maxEvents> sounding {};
+    };
+    std::unique_ptr<Tables> tables = std::make_unique<Tables>();
+
     juce::SpinLock pendingLock;
-    Notes pending;
+    Notes& pending = tables->pending;
     std::atomic<int> pendingVersion { 0 };
     std::atomic<int> request { 0 };
     std::atomic<int> playingChord { -1 };
     std::atomic<bool> playingAll { false };
 
     // Audio thread only.
-    Notes notes;
+    Notes& notes = tables->notes;
     int version = 0;
     bool playing = false;
     double beat = 0.0, endBeat = 0.0;
-    std::array<bool, maxEvents> sounding {};
+    std::array<bool, maxEvents>& sounding = tables->sounding;
 };
