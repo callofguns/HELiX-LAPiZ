@@ -170,6 +170,20 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // Which parts of the sound the die keeps (Surprise::Lock bits; 0 rolls everything).
+    inline int loadRollLocks()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 63, file.getIntValue ("rollLocks", 0));
+    }
+
+    inline void saveRollLocks (int locks)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("rollLocks", locks);
+        file.saveIfNeeded();
+    }
+
     // The Chords page's choices: the mood (an index into Chords::moodNames, 0 is Any), the key (-1 is Any,
     // else 0 = C to 11 = B) and how many chords (4 or 8).
     inline int loadChordMood()

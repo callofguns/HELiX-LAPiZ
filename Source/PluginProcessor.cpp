@@ -719,8 +719,36 @@ void LapizAudioProcessor::loadFactoryPreset (int index)
 
 void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kind)
 {
-    const auto sound = Surprise::make (random, kind);
-    applySound (sound.name, sound.table, sound.settings);
+    // With locks, the roll keeps those parts of the sound you have: their controls as they are now (and for the
+    // Wave lock, the wavetable too, even one you drew), and rolls everything else.
+    const bool keepWave = (rollLocks & Surprise::lockWave) != 0;
+    int lockedTable = -1;
+    if (keepWave)
+    {
+        const auto choice = getTableChoice();
+        lockedTable = choice.kind == TableChoice::Kind::factory ? choice.factoryIndex : Surprise::customTable;
+    }
+    auto sound = Surprise::make (random, kind, lockedTable);
+    for (int lock = 0; lock < Surprise::numLocks; ++lock)
+    {
+        if ((rollLocks & (1 << lock)) == 0)
+            continue;
+        for (const char* id : Surprise::lockedControls (lock))
+        {
+            auto& settings = sound.settings;
+            settings.erase (std::remove_if (settings.begin(), settings.end(), [id] (const auto& s) { return s.first == id; }), settings.end());
+            if (auto* param = parameters.getParameter (id))
+                settings.emplace_back (id, param->convertFrom0to1 (param->getValue()));
+        }
+    }
+    // The roll's level suits a sound of its kind. Kept copies (Thickness) or effects can stack up louder than that,
+    // so then it plays no louder than the sound they came from.
+    if ((rollLocks & (Surprise::lockThickness | Surprise::lockEffects)) != 0)
+        if (auto* volume = parameters.getParameter ("volume"))
+            for (auto& [id, level] : sound.settings)
+                if (id == "volume")
+                    level = juce::jmin (level, volume->convertFrom0to1 (volume->getValue()));
+    applySound (sound.name, keepWave ? -1 : sound.table, sound.settings);
 
     // A new roll goes on the end of the list, so going back never loses one.
     rolls.push_back ({ sound.name, createStateXml() });
@@ -805,7 +833,10 @@ void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable
         presetName = name;
         presetFile = juce::File();
     }
-    selectFactoryTable (factoryTable); // also tells the interface to refresh
+    if (factoryTable >= 0)
+        selectFactoryTable (factoryTable); // also tells the interface to refresh
+    else
+        sendChangeMessage(); // the wavetable stays (a roll with the Wave locked)
 }
 
 bool LapizAudioProcessor::loadPresetFile (const juce::File& file)

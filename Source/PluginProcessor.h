@@ -82,6 +82,9 @@ public:
     void loadFactoryPreset (int index);              // index into FactoryPresets::list()
     void loadSurprise (juce::Random& random, Surprise::Kind kind = Surprise::Kind::anything); // "Surprise me": a new random but musical sound (Surprise.h)
     void loadSurprise (Surprise::Kind kind = Surprise::Kind::anything) { loadSurprise (surpriseRandom, kind); }
+    // Locks (Surprise::Lock bits): the parts of the current sound the die keeps when it rolls.
+    void setRollLocks (int locks) { rollLocks = locks & ((1 << Surprise::numLocks) - 1); }
+    int getRollLocks() const { return rollLocks; }
 
     // Your rolls of the die, oldest first, so you can go back to one you liked. Changes you make to a roll
     // are kept with it. Not saved with the project: it starts empty each time LAPiZ opens.
@@ -182,6 +185,7 @@ private:
     int rollPosition = -1; // the roll you're on, or were on last
     static constexpr int maxRolls = 100;
     void rememberRollChanges(); // before leaving a roll: keeps your changes to it
+    int rollLocks = 0;
     void goToRoll (int index);
 
     std::vector<Chords::Progression> chordHistory;

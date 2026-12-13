@@ -412,7 +412,7 @@ static int saveWavesSnapshot (const juce::File& file)
 }
 
 // LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
-//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline]:
+//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline] [locked]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
 static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& options)
 {
@@ -484,6 +484,8 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     Settings::saveView (options.contains ("play") ? "play" : options.contains ("chords") ? "chords" : "edit"); // "play" pictures the Play view
     Settings::saveLook (daylight ? Theme::Look::daylight : Theme::Look::dark);
     Settings::saveWindowScale (1.0f);
+    const auto previousLocks = Settings::loadRollLocks();
+    Settings::saveRollLocks (options.contains ("locked") ? (Surprise::lockWave | Surprise::lockFilter) : 0); // "locked": the padlock on
 
     int result = 1;
     {
@@ -507,6 +509,7 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     Settings::savePage (previousPage);
     Settings::saveLook (previousLook);
     Settings::saveWindowScale (previousScale);
+    Settings::saveRollLocks (previousLocks);
     Theme::currentLook() = previousLook;
     return result;
 }
@@ -1171,6 +1174,74 @@ int main (int argc, char** argv)
 
         check (kindsOk, "a roll type makes that kind of sound (pads and textures swell in, the others start quickly)");
         check (kindsPlay, "every roll type is audible and below full scale");
+
+        // Locks: the die keeps the locked parts exactly and rolls the rest.
+        {
+            auto value = [] (LapizAudioProcessor& p, const char* id) { auto* q = p.getState().getParameter (id); return q->convertFrom0to1 (q->getValue()); };
+            LapizAudioProcessor processor;
+            juce::Random random (404);
+            processor.loadSurprise (random, Surprise::Kind::pad);
+            const int table = processor.getTableChoice().factoryIndex;
+            std::vector<float> kept;
+            for (int lock : { 0, 2, 5 })
+                for (const char* id : Surprise::lockedControls (lock))
+                    kept.push_back (value (processor, id));
+            const float cutoffBefore = value (processor, "cutoff");
+            processor.setRollLocks (Surprise::lockWave | Surprise::lockFilter | Surprise::lockEffects);
+            bool keptAll = true, rolledOthers = false;
+            for (int roll = 0; roll < 8; ++roll)
+            {
+                processor.loadSurprise (random, Surprise::Kind::pluck);
+                size_t k = 0;
+                for (int lock : { 0, 2, 5 })
+                    for (const char* id : Surprise::lockedControls (lock))
+                        keptAll = keptAll && std::abs (value (processor, id) - kept[k++]) < 1.0e-4f;
+                keptAll = keptAll && processor.getTableChoice().factoryIndex == table && processor.isOnRoll();
+                rolledOthers = rolledOthers || value (processor, "attack") < 0.05f; // a pluck's envelope, not the pad's
+            }
+            check (keptAll && rolledOthers && std::abs (value (processor, "cutoff") - cutoffBefore) < 1.0e-3f,
+                   "locked parts (here the wave, filter and effects) stay exactly as they were, and the rest is rolled");
+
+            // A drawn wavetable stays when the Wave is locked.
+            std::vector<Wavetable::Frame> frames (2, Wavetable::Frame ((size_t) Wavetable::tableSize, 0.0f));
+            for (int i = 0; i < Wavetable::tableSize; ++i)
+            {
+                frames[0][(size_t) i] = std::sin (juce::MathConstants<float>::twoPi * (float) i / (float) Wavetable::tableSize);
+                frames[1][(size_t) i] = i < Wavetable::tableSize / 2 ? 0.8f : -0.8f;
+            }
+            processor.setDrawnTable (frames, "Locked drawing");
+            processor.setRollLocks (Surprise::lockWave);
+            processor.loadSurprise (random);
+            const bool drawingKept = processor.getTableChoice().kind == TableChoice::Kind::drawn;
+            processor.setRollLocks (0);
+            processor.loadSurprise (random);
+            check (drawingKept && processor.getTableChoice().kind == TableChoice::Kind::factory,
+                   "a drawn wavetable stays with the Wave locked, and is rolled again once it's unlocked");
+
+            // Locked parts from one kind on a roll of another still play at a good level.
+            bool lockedPlay = true;
+            float loudest = 0.0f;
+            double quietest = 1.0;
+            for (int seed = 1; seed <= 120; ++seed)
+            {
+                const int locks = 1 + (seed * 37) % ((1 << Surprise::numLocks) - 1);
+                const auto level = playChord ([seed, locks] (LapizAudioProcessor& p)
+                {
+                    juce::Random r (seed * 7919);
+                    p.loadSurprise (r, (Surprise::Kind) (1 + seed % 8));
+                    p.setRollLocks (locks);
+                    p.loadSurprise (r, (Surprise::Kind) (1 + (seed * 5 + 3) % 8));
+                });
+                const bool ok = level.finite && level.rms > 0.005 && level.peak < 1.0f;
+                if (! ok)
+                    std::cout << "      locked roll " << seed << " (locks " << locks << "): peak " << level.peak << ", rms " << level.rms << std::endl;
+                lockedPlay = lockedPlay && ok;
+                loudest = std::max (loudest, level.peak);
+                quietest = std::min (quietest, level.rms);
+            }
+            std::cout << "      120 rolls with locks: loudest peak " << loudest << ", quietest rms " << quietest << std::endl;
+            check (lockedPlay, "rolls with locks are audible and below full scale, whatever they keep");
+        }
     }
 
     // ---- Roll history: back and forward through your rolls ----
