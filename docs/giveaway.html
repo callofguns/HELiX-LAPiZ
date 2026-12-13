@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Win LAPiZ, the infinite analog synth plugin, free for Christmas. The winner is picked on Christmas Eve.">
+<title>Christmas giveaway | LAPiZ by HELiX</title>
+<link rel="canonical" href="https://callofguns.github.io/HELiX-LAPiZ/giveaway.html">
+<meta name="theme-color" content="#0f1d4a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LAPiZ by HELiX">
+<meta property="og:title" content="Win LAPiZ for Christmas">
+<meta property="og:description" content="Enter the LAPiZ Christmas giveaway. The winner is picked on Christmas Eve.">
+<meta property="og:url" content="https://callofguns.github.io/HELiX-LAPiZ/giveaway.html">
+<meta property="og:image" content="https://callofguns.github.io/HELiX-LAPiZ/images/play.png">
+<meta name="twitter:card" content="summary_large_image">
+<!-- Visitor counts (GoatCounter: no cookies, no personal data). Dashboard: https://helix-lapiz.goatcounter.com -->
+<script data-goatcounter="https://helix-lapiz.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
+<style>
+/* Same colors and fonts as the main page (index.html), plus a festive green for "you're in". */
+:root {
+  --stone: #0f1d4a; --stone-deep: #0a1438; --vein: #22336e; --calcite: #eef1fb; --mist: #a9b4d8;
+  --pyrite: #e2b84a; --holly: #3fcf8e; --holly-ink: #04261a; --berry: #ff6b7d;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  /* SF Pro on Apple devices (the visitor's own system font; Apple's license doesn't allow serving it),
+     Inter everywhere else. The countdown digits use it too, for the iOS timer look. */
+  --body: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+    --pyrite: #8f6a0c; --holly: #0e8a55; --holly-ink: #ffffff; --berry: #c8283f; color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --stone: #f2f4fa; --stone-deep: #e3e8f5; --vein: #c9d1ea; --calcite: #13215a; --mist: #4a5786;
+  --pyrite: #8f6a0c; --holly: #0e8a55; --holly-ink: #ffffff; --berry: #c8283f; color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { overflow-x: hidden; }
+body { margin: 0; min-height: 100vh; background: var(--stone); color: var(--calcite); font-family: var(--body); font-size: 1.0625rem; line-height: 1.6;
+       display: flex; flex-direction: column; }
+.wrap { width: 100%; max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: var(--pyrite); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--pyrite); outline-offset: 4px; }
+
+header { padding-top: clamp(24px, 4vw, 40px); }
+.brand { font-family: var(--display); font-weight: 800; font-size: 0.95rem; letter-spacing: 0.04em; color: var(--mist); text-decoration: none; }
+.brand:hover { color: var(--calcite); }
+
+main { flex: 1; display: flex; align-items: center; padding-block: clamp(32px, 6vw, 72px); }
+.stage { display: grid; justify-items: center; text-align: center; gap: clamp(20px, 3vw, 32px); }
+.eyebrow { margin: 0; color: var(--pyrite); font-weight: 600; font-size: 0.95rem; letter-spacing: 0.02em; }
+h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(2rem, 5.5vw, 3.6rem); letter-spacing: -0.03em; line-height: 1.05; text-wrap: balance; }
+.lede { margin: 0; max-width: 56ch; color: var(--mist); text-wrap: pretty; }
+
+/* ---- The countdown: DD:HH:MM:SS ---- */
+.countdown { display: flex; align-items: flex-start; justify-content: center; gap: 0.08em;
+             font-size: clamp(2.6rem, 13.5vw, 8.5rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em;
+             font-variant-numeric: tabular-nums; margin-block: 8px 0; }
+.unit { display: grid; justify-items: center; gap: 0.12em; }
+.digits { display: flex; }
+.digit { display: inline-grid; overflow: visible; }
+/* Every digit that comes and goes sits in the same cell. A new one rises in out of a blur while the old one rises away
+   into one, like the timer on iOS. */
+.digit > span { grid-area: 1 / 1; display: block; transition: transform 520ms cubic-bezier(0.2, 0.9, 0.25, 1), filter 520ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 420ms ease; will-change: transform, filter, opacity; }
+.digit > span.enter { transform: translateY(0.42em) scale(0.92); filter: blur(0.09em); opacity: 0; }
+.digit > span.leave { transform: translateY(-0.42em) scale(0.92); filter: blur(0.09em); opacity: 0; }
+.colon { color: var(--mist); opacity: 0.55; padding-inline: 0.02em; transform: translateY(-0.04em); }
+.label { font-size: clamp(0.7rem, 1.6vw, 0.95rem); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mist); }
+@media (max-width: 520px) { .label { letter-spacing: 0.02em; font-size: 0.62rem; } .countdown { gap: 0.04em; } }
+.ends { margin: 0; color: var(--mist); font-size: 0.95rem; }
+
+/* ---- The Enter button: pulses and glows until it's clicked ---- */
+.enter { position: relative; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: clamp(1.1rem, 2.6vw, 1.35rem);
+         padding: 22px clamp(32px, 6vw, 56px); min-height: 64px; border-radius: 999px; margin-top: 8px;
+         background: var(--pyrite); color: var(--stone-deep);
+         display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+         transition: background-color 300ms ease, color 300ms ease, transform 160ms ease;
+         animation: pulse 2.2s ease-in-out infinite; }
+:root[data-theme="light"] .enter { color: #fff; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .enter { color: #fff; } }
+.enter:hover { transform: scale(1.03); }
+.enter:active { transform: scale(0.98); }
+@keyframes pulse {
+  0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pyrite) 55%, transparent), 0 0 28px 2px color-mix(in srgb, var(--pyrite) 35%, transparent); }
+  50%      { transform: scale(1.045); box-shadow: 0 0 0 14px color-mix(in srgb, var(--pyrite) 0%, transparent),  0 0 56px 10px color-mix(in srgb, var(--pyrite) 50%, transparent); }
+}
+.enter.verifying { animation: none; cursor: progress; box-shadow: 0 0 32px 4px color-mix(in srgb, var(--pyrite) 35%, transparent); }
+.enter.done { animation: none; cursor: default; background: var(--holly); color: var(--holly-ink); box-shadow: 0 0 40px 6px color-mix(in srgb, var(--holly) 45%, transparent); }
+.enter.closed { animation: none; cursor: default; background: var(--vein); color: var(--mist); box-shadow: none; }
+.spinner { width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.check { width: 1.1em; height: 1.1em; }
+.check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 420ms 120ms ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* ---- After entering ---- */
+.after { display: grid; gap: 14px; max-width: 560px; text-align: left; padding: 22px 24px; border-radius: 18px;
+         background: var(--stone-deep); border: 1px solid var(--vein); }
+.after[hidden] { display: none; }
+.after.show { animation: rise 500ms cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); filter: blur(6px); } }
+.after p { margin: 0; }
+.after .first { font-weight: 600; }
+.after ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.after li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); gap: 8px; color: var(--mist); }
+.after li b { color: var(--calcite); }
+.after .go { color: var(--mist); font-size: 0.95rem; }
+
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+footer { border-top: 1px solid var(--vein); padding-block: 24px 32px; color: var(--mist); font-size: 0.92rem; }
+footer p { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .digit > span { transition: opacity 200ms ease; }
+  .digit > span.enter, .digit > span.leave { transform: none; filter: none; }
+  .enter { animation: none; box-shadow: 0 0 32px 4px color-mix(in srgb, var(--pyrite) 40%, transparent); }
+  .after.show { animation: none; }
+  .check path { animation: none; stroke-dashoffset: 0; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap"><a class="brand" href="./">&larr; LAPiZ by HELiX</a></div>
+</header>
+
+<main>
+  <div class="wrap stage">
+    <p class="eyebrow">The LAPiZ Christmas giveaway</p>
+    <h1>Win LAPiZ for Christmas</h1>
+    <p class="lede">One person wins LAPiZ, the infinite analog synth plugin, for free. The winner is picked on Christmas Eve, when the clock hits zero.</p>
+
+    <div class="countdown" role="timer" aria-label="Time left until Christmas Eve" aria-live="off">
+      <div class="unit"><div class="digits" data-unit="days"></div><span class="label">Days</span></div>
+      <span class="colon" aria-hidden="true">:</span>
+      <div class="unit"><div class="digits" data-unit="hours"></div><span class="label">Hours</span></div>
+      <span class="colon" aria-hidden="true">:</span>
+      <div class="unit"><div class="digits" data-unit="minutes"></div><span class="label">Minutes</span></div>
+      <span class="colon" aria-hidden="true">:</span>
+      <div class="unit"><div class="digits" data-unit="seconds"></div><span class="label">Seconds</span></div>
+    </div>
+    <p class="ends" id="ends">Until Christmas Eve</p>
+
+    <button class="enter" id="enter" type="button" data-goatcounter-click="giveaway-enter" data-goatcounter-title="Enter the Christmas giveaway">
+      <span class="text">Enter the Christmas giveaway</span>
+    </button>
+
+    <div class="after" id="after" hidden role="status">
+      <p class="first">You're in the giveaway! Watch your inbox: on Christmas Eve you'll get an email telling you whether you won.</p>
+      <ul>
+        <li><span aria-hidden="true">🎁</span><span><b>If you win,</b> LAPiZ is yours for free.</span></li>
+        <li><span aria-hidden="true">🎄</span><span><b>If you're not picked,</b> you still get a secret code for LAPiZ at just $5, for everyone who joined.</span></li>
+      </ul>
+      <p class="go" id="go">Taking you to the store&hellip; <a href="https://pearl-tape.vercel.app/store" id="go-link">Go now</a></p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap"><p>LAPiZ by HELiX &middot; <a href="./">callofguns.github.io/HELiX-LAPiZ</a></p></div>
+</footer>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script>
+(() => {
+  // When the giveaway closes: midnight as Christmas Eve begins, US Eastern time (EST is UTC-5).
+  const END = Date.parse("2026-12-24T00:00:00-05:00");
+  const STORE = "https://pearl-tape.vercel.app/store";
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---- Countdown ----
+  // Each unit is two digit cells. When a digit changes, the new one rises in out of a blur and the old one rises away.
+  const cells = {};
+  document.querySelectorAll(".digits").forEach(group => {
+    cells[group.dataset.unit] = [0, 1].map(() => {
+      const cell = document.createElement("span");
+      cell.className = "digit";
+      const span = document.createElement("span");
+      span.textContent = "0";
+      cell.append(span);
+      group.append(cell);
+      return { cell, value: "0" };
+    });
+  });
+
+  function setDigit(slot, value) {
+    if (slot.value === value) return;
+    slot.value = value;
+    const old = slot.cell.lastElementChild;
+    const next = document.createElement("span");
+    next.textContent = value;
+    next.className = "enter";
+    slot.cell.append(next);
+    next.getBoundingClientRect(); // start from the blurred spot below
+    requestAnimationFrame(() => next.classList.remove("enter"));
+    if (old) {
+      old.classList.add("leave");
+      setTimeout(() => old.remove(), 600);
+    }
+  }
+
+  function setUnit(unit, number) {
+    const text = String(Math.min(99, number)).padStart(2, "0");
+    cells[unit].forEach((slot, i) => setDigit(slot, text[i]));
+  }
+
+  const timer = document.querySelector(".countdown");
+  let closed = false;
+  function tick() {
+    const left = Math.max(0, END - Date.now());
+    const s = Math.floor(left / 1000);
+    const days = Math.floor(s / 86400), hours = Math.floor(s / 3600) % 24, minutes = Math.floor(s / 60) % 60, seconds = s % 60;
+    setUnit("days", days);
+    setUnit("hours", hours);
+    setUnit("minutes", minutes);
+    setUnit("seconds", seconds);
+    timer.setAttribute("aria-label", `${days} days, ${hours} hours, ${minutes} minutes and ${seconds} seconds until Christmas Eve`);
+    if (left === 0 && !closed) closeGiveaway();
+  }
+
+  // Ticks on the second, so every digit turns over together.
+  function schedule() {
+    tick();
+    if (!closed) setTimeout(schedule, 1000 - (Date.now() % 1000) + 5);
+  }
+
+  // ---- Entering ----
+  const button = document.getElementById("enter");
+  const label = button.querySelector(".text");
+  const after = document.getElementById("after");
+  let entering = false;
+
+  function remember() { try { localStorage.setItem("lapiz-giveaway-2026", "entered"); } catch (e) {} }
+  function entered() { try { return localStorage.getItem("lapiz-giveaway-2026") === "entered"; } catch (e) { return false; } }
+
+  function showDone(celebrate) {
+    button.classList.remove("verifying");
+    button.classList.add("done");
+    button.setAttribute("aria-disabled", "true");
+    button.innerHTML = '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="text">You’re entered!</span>';
+    after.hidden = false;
+    if (celebrate) {
+      after.classList.add("show");
+      confetti(button.getBoundingClientRect());
+    }
+  }
+
+  button.addEventListener("click", () => {
+    if (entering || closed || button.classList.contains("done")) {
+      if (button.classList.contains("done") && !closed) location.href = STORE;
+      return;
+    }
+    entering = true;
+    button.classList.add("verifying");
+    button.innerHTML = '<span class="spinner" aria-hidden="true"></span><span class="text">Verifying…</span>';
+    setTimeout(() => {
+      remember();
+      showDone(true);
+      // Then on to the store, once the confetti has had its moment.
+      setTimeout(() => { location.href = STORE; }, reduceMotion ? 3500 : 4500);
+    }, 1600);
+  });
+
+  function closeGiveaway() {
+    closed = true;
+    document.getElementById("ends").textContent = "The giveaway is closed. The winner is being picked now: check your inbox!";
+    if (!button.classList.contains("done")) {
+      button.classList.add("closed");
+      button.disabled = true;
+      label.textContent = "Entries are closed";
+    }
+    document.getElementById("go").hidden = true;
+  }
+
+  // ---- Confetti ----
+  const canvas = document.getElementById("confetti");
+  const ctx = canvas.getContext("2d");
+  function confetti(from) {
+    if (reduceMotion) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = innerWidth * ratio;
+    canvas.height = innerHeight * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const styles = getComputedStyle(document.documentElement);
+    const colors = ["--pyrite", "--holly", "--berry", "--calcite"].map(v => styles.getPropertyValue(v).trim()).concat(["#6f8bff", "#43c6c0"]);
+    const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2;
+    const pieces = Array.from({ length: 180 }, (_, i) => {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
+      const speed = 7 + Math.random() * 11;
+      return {
+        x: x0 + (Math.random() - 0.5) * from.width * 0.6, y: y0,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 3,
+        w: 6 + Math.random() * 6, h: 9 + Math.random() * 8,
+        spin: Math.random() * Math.PI, spinSpeed: (Math.random() - 0.5) * 0.35,
+        tilt: Math.random() * Math.PI, color: colors[i % colors.length],
+        round: Math.random() < 0.25
+      };
+    });
+    const start = performance.now();
+    (function frame(now) {
+      const t = now - start;
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      let alive = false;
+      for (const p of pieces) {
+        p.vx *= 0.985; p.vy = p.vy * 0.985 + 0.32;
+        p.x += p.vx; p.y += p.vy;
+        p.spin += p.spinSpeed; p.tilt += 0.08;
+        if (p.y < innerHeight + 40) alive = true;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - 2600) / 900);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.spin);
+        ctx.fillStyle = p.color;
+        if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2); ctx.fill(); }
+        else ctx.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.tilt)), p.w, p.h * Math.abs(Math.cos(p.tilt)));
+        ctx.restore();
+      }
+      if (alive && t < 3600) requestAnimationFrame(frame);
+      else ctx.clearRect(0, 0, innerWidth, innerHeight);
+    })(start);
+  }
+
+  // Someone who already entered sees it, without the fanfare (and without being sent off again).
+  if (entered()) {
+    showDone(false);
+    document.getElementById("go").innerHTML = 'Not been to the store yet? <a href="' + STORE + '">Visit the store</a>';
+  }
+  schedule();
+})();
+</script>
+</body>
+</html>
