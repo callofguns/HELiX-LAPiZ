@@ -437,12 +437,13 @@ private:
 
         // Switching circuits during a note: the one taking over starts fresh at the current cutoff, so it doesn't
         // pick up from wherever it was left long ago.
-        const bool ladderNow = (int) params.circuit->load() == Circuits::ladder;
-        if (ladderNow != useLadder)
+        const int circuitNow = juce::jlimit (0, 2, (int) params.circuit->load());
+        if ((circuitNow != Circuits::clean) != useLadder || (useLadder && circuitNow != ladder.getModel()))
         {
-            useLadder = ladderNow;
+            useLadder = circuitNow != Circuits::clean;
             filter.reset();
             steepFilter.reset();
+            ladder.setModel (useLadder ? circuitNow : Circuits::ladder);
             ladder.reset();
             currentCutoffHz = -1.0f;
         }
@@ -473,7 +474,7 @@ private:
     juce::ADSR adsr, filterEnvelope;
     Analog::WarmFilter filter;
     Analog::WarmFilter steepFilter; // the second pass when the Slope is steep
-    Circuits::Ladder ladder;        // used instead of the two above when the Circuit is Ladder
+    Circuits::Ladder ladder;        // used instead of the two above when the Circuit is Ladder or Diode
     bool useLadder = false;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmoother { 20000.0f };
 

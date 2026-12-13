@@ -29,6 +29,8 @@ namespace FactoryPresets
     // Positions in the lists, as named in Lfo.h and the processor.
     inline constexpr float lowPass = 0, highPass = 1, bandPass = 2;
     inline constexpr float ladderCircuit = 1; // the "circuit" setting (Circuits.h); Clean is 0, the default
+    inline constexpr float diodeCircuit = 2;
+    inline constexpr float overdriveCircuit = 1; // the "distCircuit" setting (Effects.h); Soft is 0, the default
     inline constexpr float lfoSine = 0, lfoTriangle = 1, lfoSawDown = 2, lfoSawUp = 3, lfoSquare = 4, lfoRandom = 5;
     inline constexpr float toBrightness = 0, toWaveShape = 1, toVolume = 2, toPitch = 3;
     inline constexpr float div1_1 = 1, div1_2 = 4, div1_4D = 6, div1_4 = 7, div1_8D = 9, div1_8 = 10,
@@ -728,6 +730,15 @@ namespace FactoryPresets
                 { "lfoTarget", toPitch }, { "lfoAmount", 0.008f }, { "lfoSync", 0.0f }, { "lfoRate", 5.2f },
                 { "delayOn", 1.0f }, { "delayDivision", div1_4D }, { "delayFeedback", 0.3f }, { "delayMix", 0.2f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.2f } } },
+            { "Lead", "Pedal Lead", softSaw,
+              { { "position", 0.7f }, { "attack", 0.01f }, { "decay", 0.4f }, { "sustain", 0.85f }, { "release", 0.3f }, { "volume", 0.8f }, { "analog", 0.4f },
+                { "mono", 1.0f }, { "glide", 0.06f },
+                { "cutoff", 2600.0f }, { "resonance", 0.3f }, { "circuit", diodeCircuit },
+                { "unisonVoices", 2.0f }, { "unisonDetune", 0.1f }, { "unisonWidth", 0.4f },
+                { "lfoTarget", toPitch }, { "lfoAmount", 0.007f }, { "lfoSync", 0.0f }, { "lfoRate", 5.5f },
+                { "distOn", 1.0f }, { "distCircuit", overdriveCircuit }, { "distDrive", 0.45f }, { "distTone", 0.55f }, { "distMix", 0.8f },
+                { "delayOn", 1.0f }, { "delayDivision", div1_4D }, { "delayFeedback", 0.35f }, { "delayMix", 0.2f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.2f } } },
             { "Lead", "Brass Swell", basicShapes,
               { { "position", saw }, { "attack", 0.08f }, { "decay", 0.5f }, { "sustain", 0.8f }, { "release", 0.3f }, { "volume", 0.55f }, { "analog", 0.5f },
                 { "cutoff", 700.0f }, { "resonance", 0.2f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
@@ -904,6 +915,13 @@ namespace FactoryPresets
                 { "mono", 1.0f }, { "glide", 0.04f }, { "sub", 0.55f },
                 { "cutoff", 900.0f }, { "resonance", 0.3f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f },
                 { "fenvAmount", 0.2f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.3f }, { "fenvSustain", 0.2f } } },
+            { "Bass", "Acid Squelch", basicShapes,
+              { { "position", saw }, { "attack", 0.002f }, { "decay", 0.3f }, { "sustain", 0.4f }, { "release", 0.1f }, { "volume", 1.00f }, { "analog", 0.6f },
+                { "mono", 1.0f }, { "glide", 0.07f },
+                { "cutoff", 450.0f }, { "resonance", 0.85f }, { "circuit", diodeCircuit }, { "filterSlope", 1.0f },
+                { "fenvAmount", 0.6f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.22f }, { "fenvSustain", 0.0f },
+                { "distOn", 1.0f }, { "distCircuit", overdriveCircuit }, { "distDrive", 0.3f }, { "distTone", 0.6f }, { "distMix", 0.5f },
+                { "delayOn", 1.0f }, { "delayDivision", div1_8D }, { "delayFeedback", 0.3f }, { "delayMix", 0.15f } } },
 
         };
         return presets;

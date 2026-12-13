@@ -34,7 +34,7 @@ namespace Surprise
             { "analog", "sub", "unisonVoices", "unisonDetune", "unisonWidth" },
             { "distOn", "distDrive", "distTone", "distMix", "chorusOn", "chorusRate", "chorusDepth", "chorusMix",
               "delayOn", "delayDivision", "delayFeedback", "delayMix", "reverbOn", "reverbSize", "reverbDamping", "reverbMix",
-              "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss", "halfTimeOn", "halfTimeLength" },
+              "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss", "halfTimeOn", "halfTimeLength", "distCircuit" },
         } };
         return controls[(size_t) juce::jlimit (0, numLocks - 1, lockIndex)];
     }
@@ -193,7 +193,9 @@ namespace Surprise
         const bool ladderCircuit = chance (ladderChance);
         if (ladderCircuit)
         {
-            set ("circuit", (float) Circuits::ladder);
+            // Some of those get the Diode instead: squelchy, made for basses and acid lines.
+            const bool diode = chance (kind == bass ? 0.4f : kind == lead || kind == arp ? 0.3f : 0.15f);
+            set ("circuit", (float) (diode ? Circuits::diode : Circuits::ladder));
             if (! slow)
             {
                 set ("filterSlope", 1.0f);
@@ -260,6 +262,8 @@ namespace Surprise
         if (chance (kind == bass ? 0.5f : 0.1f))
         {
             set ("distOn", 1.0f); set ("distDrive", between (0.15f, 0.4f)); set ("distMix", between (0.3f, 0.6f));
+            if (chance (0.45f))
+                set ("distCircuit", (float) 1); // Overdrive (Effects.h): the lows stay clean under it
         }
         if (chance (kind == bass || slow || kind == keys ? 0.3f : 0.12f))
         {

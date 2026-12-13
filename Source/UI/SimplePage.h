@@ -42,7 +42,7 @@ private:
     juce::TextButton typeButtons[3];
     LabeledKnob cutoff, resonance, analog;
     std::unique_ptr<juce::ParameterAttachment> typeAttachment;
-    std::array<juce::TextButton, 2> circuitButtons; // Clean, Ladder (Circuits.h)
+    std::array<juce::TextButton, 3> circuitButtons; // Clean, Ladder, Diode (Circuits.h)
     std::unique_ptr<juce::ParameterAttachment> circuitAttachment;
     juce::Rectangle<int> circuitLabel;
 

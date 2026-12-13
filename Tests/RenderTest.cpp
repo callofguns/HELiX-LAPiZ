@@ -2378,6 +2378,152 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- Filter circuits: the Diode ----
+    {
+        constexpr float diode = (float) Circuits::diode;
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
+        {
+            const size_t start = (size_t) (fromSeconds * testSampleRate), end = (size_t) (toSeconds * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        auto db = [] (double ratio) { return 20.0 * std::log10 (std::max (ratio, 1.0e-12)); };
+
+        bool stable = true;
+        float worstPeak = 0.0f;
+        for (float type : { 0.0f, 1.0f, 2.0f })
+            for (float steep : { 0.0f, 1.0f })
+                for (float cutoff : { 60.0f, 700.0f, 5000.0f, 20000.0f })
+                    for (int note : { 24, noteA3, noteHigh })
+                    {
+                        const auto m = measure (renderSamples ({ { "circuit", diode }, { "filterType", type }, { "filterSlope", steep },
+                                                                 { "cutoff", cutoff }, { "resonance", 1.0f }, { "analog", 1.0f } },
+                                                               note, 0.3f, 0.2f), 0.3f);
+                        stable = stable && m.allFinite;
+                        worstPeak = std::max (worstPeak, m.peak);
+                    }
+        std::cout << "Diode at full Emphasis and Analog: loudest peak " << worstPeak << std::endl;
+        check (stable && worstPeak < 1.5f, "the Diode stays stable and in bounds at every setting");
+
+        const double cleanRms = render ({ { "cutoff", 3000.0f } }).rms;
+        const double diodeRms = render ({ { "circuit", diode }, { "cutoff", 3000.0f } }).rms;
+        std::cout << "Diode vs Clean at 3 kHz: " << db (diodeRms / cleanRms) << " dB" << std::endl;
+        check (std::abs (db (diodeRms / cleanRms)) < 3.0, "the Diode plays about as loud as Clean");
+
+        // The curve on screen matches what it plays, below, around and above the cutoff.
+        {
+            const float cutoff = 1500.0f;
+            const auto quiet = renderSamples ({ { "circuit", diode }, { "cutoff", cutoff }, { "filterSlope", 1.0f },
+                                                { "resonance", 0.5f }, { "position", 2.0f / 3.0f } }, noteA3, 0.5f, 0.1f);
+            const auto open = renderSamples ({ { "position", 2.0f / 3.0f } }, noteA3, 0.5f, 0.1f);
+            const float k = Circuits::diodeFeedback (0.5f);
+            // Close up to the resonance; far above it the stages saturate a little even on a quiet note (the drawing
+            // leaves that out, as the Ladder's does), so a few dB more is cut there than drawn.
+            double worst = 0.0, worstFar = 0.0;
+            for (double hz : { 220.0, 1320.0, 2200.0, 4400.0 })
+            {
+                const double heard = amplitudeAt (quiet, hz, 0.2, 0.45) / amplitudeAt (open, hz, 0.2, 0.45);
+                const double drawn = FilterMath::diodeMagnitudeAt (FilterMath::lowPass, true, (float) hz, cutoff, k,
+                                                                   Circuits::Ladder::diodeOutputGain (FilterMath::lowPass, true, k),
+                                                                   Circuits::diodeCoupling, Circuits::diodeCutoffScale, testSampleRate);
+                std::cout << "Diode curve at " << hz << " Hz: plays " << db (heard) << " dB, drawn " << db (drawn) << " dB" << std::endl;
+                (hz > 3000.0 ? worstFar : worst) = std::max (hz > 3000.0 ? worstFar : worst, std::abs (db (heard) - db (drawn)));
+            }
+            check (worst < 1.5 && worstFar < 5.0, "the Diode's curve on screen matches what it plays");
+        }
+
+        // Its character: Emphasis rings, and it's a different sound from the Ladder at the same settings.
+        {
+            const auto plain = renderSamples ({ { "circuit", diode }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f } }, noteA3, 0.5f, 0.1f);
+            const auto strong = renderSamples ({ { "circuit", diode }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f }, { "resonance", 0.9f } }, noteA3, 0.5f, 0.1f);
+            const auto ladder = renderSamples ({ { "circuit", (float) Circuits::ladder }, { "cutoff", 1200.0f }, { "filterSlope", 1.0f }, { "resonance", 0.9f } }, noteA3, 0.5f, 0.1f);
+            double ringBest = -100.0, differs = 0.0;
+            for (int h = 5; h <= 10; ++h)
+            {
+                const double hz = 220.0 * h;
+                ringBest = std::max (ringBest, db (amplitudeAt (strong, hz, 0.2, 0.45) / amplitudeAt (plain, hz, 0.2, 0.45)));
+                differs = std::max (differs, std::abs (db (amplitudeAt (strong, hz, 0.2, 0.45) / amplitudeAt (ladder, hz, 0.2, 0.45))));
+            }
+            std::cout << "Diode Emphasis 90 %: rings up to " << ringBest << " dB; differs from the Ladder by up to " << differs << " dB" << std::endl;
+            check (ringBest > 8.0 && differs > 3.0, "Emphasis on the Diode rings, with its own sound, not the Ladder's");
+        }
+
+        // Switching between all three circuits while a note plays stays smooth.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            setParam (processor, "resonance", 0.8f);
+            setParam (processor, "cutoff", 900.0f);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            float peak = 0.0f;
+            for (int block = 0; block < 300; ++block)
+            {
+                juce::MidiBuffer midi;
+                if (block == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 45, 0.8f), 0);
+                if (block % 10 == 5)
+                    setParam (processor, "circuit", (float) ((block / 10) % 3));
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                peak = std::max (peak, buffer.getMagnitude (0, blockSize));
+            }
+            check (std::isfinite (peak) && peak < 1.0f, "switching between Clean, Ladder and Diode during a note is smooth");
+        }
+    }
+
+    // ---- Distortion: Soft and Overdrive ----
+    {
+        auto amplitudeAt = [] (const std::vector<float>& samples, double hz)
+        {
+            const size_t start = (size_t) (0.2 * testSampleRate), end = (size_t) (0.45 * testSampleRate);
+            double re = 0.0, im = 0.0;
+            for (size_t i = start; i < end; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * hz * (double) i / testSampleRate;
+                re += samples[i] * std::cos (phase);
+                im -= samples[i] * std::sin (phase);
+            }
+            return 2.0 * std::sqrt (re * re + im * im) / (double) (end - start);
+        };
+        check ((int) LapizAudioProcessor().getState().getRawParameterValue ("distCircuit")->load() == Effects::softClip,
+               "the distortion's Soft circuit is the default");
+
+        // Overdrive keeps the lows clean: a low sine plus a mid sine, driven hard. Soft crushes the low one into
+        // harmonics; Overdrive passes it with far less, while the mids still break up.
+        auto drive = [] (float circuit)
+        {
+            const auto low = renderSamples ({ { "position", 0.0f }, { "distOn", 1.0f }, { "distCircuit", circuit }, { "distDrive", 0.8f },
+                                              { "distTone", 1.0f }, { "distMix", 1.0f } }, 33, 0.5f, 0.1f); // 55 Hz
+            return low;
+        };
+        const auto soft = drive (0.0f), pedal = drive (1.0f);
+        const double softThird = amplitudeAt (soft, 165.0) / amplitudeAt (soft, 55.0);
+        const double pedalThird = amplitudeAt (pedal, 165.0) / amplitudeAt (pedal, 55.0);
+        const auto mid = renderSamples ({ { "position", 0.0f }, { "distOn", 1.0f }, { "distCircuit", 1.0f }, { "distDrive", 0.8f },
+                                          { "distTone", 1.0f }, { "distMix", 1.0f } }, 81, 0.5f, 0.1f); // 880 Hz
+        const double midThird = amplitudeAt (mid, 2640.0) / amplitudeAt (mid, 880.0);
+        std::cout << "Distortion on a 55 Hz sine, third harmonic: Soft " << 20.0 * std::log10 (softThird) << " dB, Overdrive "
+                  << 20.0 * std::log10 (pedalThird) << " dB; Overdrive at 880 Hz " << 20.0 * std::log10 (midThird) << " dB" << std::endl;
+        check (pedalThird < softThird * 0.3 && midThird > pedalThird * 3.0, "Overdrive leaves the lows clean and breaks up the mids");
+
+        bool levelsOk = true;
+        for (float driveAmount : { 0.0f, 0.5f, 1.0f })
+        {
+            const auto s = measure (renderSamples ({ { "distOn", 1.0f }, { "distCircuit", 1.0f }, { "distDrive", driveAmount } }, noteA3, 0.5f, 0.2f), 0.5f);
+            const auto c = measure (renderSamples ({ { "distOn", 1.0f }, { "distCircuit", 0.0f }, { "distDrive", driveAmount } }, noteA3, 0.5f, 0.2f), 0.5f);
+            std::cout << "Overdrive vs Soft at Drive " << driveAmount << ": " << 20.0 * std::log10 (s.rms / c.rms) << " dB, peak " << s.peak << std::endl;
+            levelsOk = levelsOk && s.allFinite && s.peak < 1.0f && std::abs (20.0 * std::log10 (s.rms / c.rms)) < 4.0;
+        }
+        check (levelsOk, "Overdrive plays about as loud as Soft at any Drive");
+    }
+
     // ---- Chords: the chord progression generator ----
     {
         using namespace Chords;

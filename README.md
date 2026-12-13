@@ -1,17 +1,17 @@
 # LAPiZ
 
 An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
-LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 157 built-in sounds are
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 159 built-in sounds are
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
 - **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
 - **Advanced**: the full synth, on four tabs:
-  - **Main** tab: pick a wavetable, shape the tone with a filter (Clean, or **Ladder**: a model of the classic transistor ladder filter in vintage analog synths), add analog drift and warmth with one knob, and set how notes start and end.
+  - **Main** tab: pick a wavetable, shape the tone with a filter (Clean; **Ladder**, a model of the classic transistor ladder filter in vintage analog synths; or **Diode**, a model of the squelchy diode ladder behind acid basslines), add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
   - **Movement** tab: filter envelope ("Brightness over time"), an LFO ("Movement"), Sub and Glide, and unison ("Thickness": up to 8 detuned copies per note).
-  - **Effects** tab: distortion, chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
-- **Chords** (the button between Play and Advanced): a chord progression generator. **Roll a progression** for a new one every click, or pick the key (or Any key), the mood (Happy, Sad, Dreamy, Dark, Epic, Chill or Any mood) and 4 or 8 chords; the arrows go back to earlier rolls. Each chord shows its name, its Roman numeral and the notes on a little keyboard, and the notes are voiced so they move smoothly, with the root in the bass. Click a chord to hear it, or **Play** to hear them all on the current sound, a bar each at the song's tempo. Drag the progression straight into FL Studio as MIDI, or **Save MIDI** (Documents\LAPiZ\Chords). Your project remembers its progression.
+  - **Effects** tab: distortion (Soft, or **Overdrive**: the lows stay clean while the mids growl, like the classic green pedals), chorus, ping-pong delay, reverb and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
+- **Chords** (the button between Play and Advanced): a chord progression generator. **Roll a progression** for a new one every click, or pick the key (or Any key), the mood (Happy, Sad, Dreamy, Dark, Epic, Chill or Any mood) and 4 or 8 chords; the arrows go back to earlier rolls. The **Style** plays them as held chords (Block), in eighths (Pulse), strummed like a guitar (Strum) or one note at a time (Arp), or Any style for a different one each roll. Each chord shows its name, its Roman numeral and the notes on a little keyboard, and the notes are voiced so they move smoothly, with the root in the bass. **Roll a melody** (or a bassline) adds a line that fits the chords. Click a chord to hear it, or **Play** to hear them all on the current sound, a bar each at the song's tempo. Drag the chords (and the line, on its own) straight into FL Studio as MIDI, or **Save MIDI** (Documents\LAPiZ\Chords). Your project remembers its progression.
 - **Piano**: a keyboard along the bottom of the window. Click or drag across the keys to play without a MIDI keyboard; notes from FL Studio light up on it. Middle C is C5, as in FL Studio.
 - **Sub** (Movement tab): a pure sine one octave below each note, in the middle, for weight under basses.
 - **Glide and Mono** (Movement tab): Glide makes notes slide into each other (in Poly, each new note slides in from the last; in Mono, notes slide when keys overlap, and back when you let go). Mono plays one note at a time, like a classic bass synth.
@@ -19,8 +19,9 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Roll a new sound** (the big button at the top of Play, and the die in the header): every roll makes a brand-new,
   musical sound from scratch, so there are endless presets. Pick what to roll (Anything, Pads, Plucks, Keys, Bells,
   Leads, Basses, Arps or Textures), use the arrows to go back to an earlier roll (your changes to it are kept), and click the star to keep a roll:
-  it's saved into your presets and starred in one click.
-- **Presets**: 157 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid and ladder basses; save or load your own (Documents\LAPiZ\Presets).
+  it's saved into your presets and starred in one click. The padlock **keeps parts of the sound** you like (the wave, envelope,
+  filter, movement, thickness or effects) while the die rolls everything else.
+- **Presets**: 159 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses; save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 

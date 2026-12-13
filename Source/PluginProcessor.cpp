@@ -58,6 +58,7 @@ LapizAudioProcessor::LapizAudioProcessor()
                      raw ("reverbOn"), raw ("reverbSize"), raw ("reverbDamping"), raw ("reverbMix"),
                      raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss"),
                      raw ("halfTimeOn"), raw ("halfTimeLength") };
+    effectParams.distCircuit = raw ("distCircuit");
 
     synth.addSound (new LapizSound());
 }
@@ -165,6 +166,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<Param> (juce::ParameterID { "distDrive", 1 }, "Distortion Drive", Range (0.0f, 1.0f), 0.4f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "distTone", 1 }, "Distortion Tone", Range (0.0f, 1.0f), 0.7f));
     layout.add (std::make_unique<Param> (juce::ParameterID { "distMix", 1 }, "Distortion Mix", Range (0.0f, 1.0f), 1.0f));
+    // The distortion's circuit (Effects.h): Soft, as it always was, or Overdrive.
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "distCircuit", 1 }, "Distortion Circuit",
+                                                              Effects::distortionCircuitNames, Effects::softClip));
 
     onSwitch ("chorusOn", "Chorus On");
     Range chorusRateRange (0.05f, 5.0f);
