@@ -414,6 +414,28 @@ static int saveWavesSnapshot (const juce::File& file)
 // LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
 //                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline] [locked]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
+// Finds a button by its words or its title (what a screen reader says).
+static juce::Button* findButton (juce::Component& root, const juce::String& name)
+{
+    if (auto* b = dynamic_cast<juce::Button*> (&root); b != nullptr && (b->getButtonText() == name || b->getTitle() == name))
+        return b;
+    for (auto* child : root.getChildren())
+        if (auto* found = findButton (*child, name))
+            return found;
+    return nullptr;
+}
+
+// Clicks a button the way the mouse does, without needing a screen.
+static void clickButton (juce::Button& b)
+{
+    if (b.getClickingTogglesState())
+        b.setToggleState (b.getRadioGroupId() != 0 || ! b.getToggleState(), juce::dontSendNotification);
+    struct Clicker : juce::Button { using juce::Button::clicked; };
+    static_cast<Clicker&> (b).clicked(); // the die's spin
+    if (b.onClick)
+        b.onClick();
+}
+
 static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& options)
 {
     const bool daylight = options.contains ("daylight");
@@ -493,6 +515,26 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
         for (auto& option : options)
             if (option.startsWith ("size="))  // e.g. size=150 opens the window at 150 %
                 editor.setScale (option.fromFirstOccurrenceOf ("size=", false, false).getFloatValue() / 100.0f);
+
+        // Animations, pictured partway through: click=<button> (Play, Chords, Advanced, Main, Waves, Movement,
+        // Effects, or a die like "Roll a new sound") clicks it, then at=<seconds> moves the clock on before the picture.
+        // Without these the picture shows everything at rest.
+        Motion::setOn (false);
+        double at = 0.0;
+        for (auto& option : options)
+            if (option.startsWith ("at="))
+                at = option.fromFirstOccurrenceOf ("at=", false, false).getDoubleValue();
+        for (auto& option : options)
+            if (option.startsWith ("click="))
+            {
+                Motion::setOn (true);
+                Motion::pretendShowing() = true;
+                Motion::Driver::advanceAll (0.0);
+                if (auto* button = findButton (editor, option.fromFirstOccurrenceOf ("click=", false, false)))
+                    clickButton (*button);
+                processor.dispatchPendingMessages(); // what the plugin's message loop would do: the pages hear about the change
+            }
+        Motion::Driver::advanceAll (at);
         juce::Image image (juce::Image::ARGB, juce::roundToInt ((float) editor.getWidth() * scale),
                            juce::roundToInt ((float) editor.getHeight() * scale), true);
         {
@@ -2682,6 +2724,94 @@ int main (int argc, char** argv)
             Progression untouched = a.getProgression();
             juce::XmlElement junk ("Chords");
             check (! fromXml (junk, untouched) && Chords::toXml (untouched)->toString() == second, "a broken saved progression is ignored");
+        }
+
+        // ---- Animations ----
+        {
+            auto settle = [] (Motion::Tuning tuning, float& peak)
+            {
+                Motion::Spring spring;
+                spring.snap (0.0f);
+                spring.target = 1.0f;
+                float t = 0.0f;
+                peak = 0.0f;
+                while (spring.step (1.0f / 60.0f, tuning) && t < 5.0f)
+                {
+                    peak = std::max (peak, spring.value);
+                    t += 1.0f / 60.0f;
+                }
+                return spring.value == 1.0f ? t : 99.0f;
+            };
+            float quickPeak = 0.0f, slidePeak = 0.0f, squishPeak = 0.0f, glidePeak = 0.0f;
+            const float quickTime = settle (Motion::quick, quickPeak), slideTime = settle (Motion::slide, slidePeak);
+            const float squishTime = settle (Motion::squish, squishPeak), glideTime = settle (Motion::glide, glidePeak);
+            std::cout << "springs: quick " << quickTime << " s, peak " << quickPeak << "; slide " << slideTime << " s, peak " << slidePeak
+                      << "; squish " << squishTime << " s, peak " << squishPeak << "; glide " << glideTime << " s, peak " << glidePeak << std::endl;
+            check (quickTime < 0.8f && quickPeak > 1.08f && quickPeak < 1.25f, "the main spring is quick and fun: settles in under 0.8 s, overshooting 8-25 %");
+            check (slideTime < 0.6f && slidePeak < 1.1f, "pages slide in quickly, with only a small overshoot");
+            check (squishTime < 1.0f && glideTime < 0.8f && glidePeak < 1.12f, "presses spring back and knobs glide within a second, knobs barely overshooting");
+            check (Motion::springIn (0.0f) == 0.0f && std::abs (Motion::springIn (3.0f) - 1.0f) < 0.001f && Motion::springIn (0.15f) > 0.9f,
+                   "pop-ins start at nothing, arrive fast and end exactly in place");
+
+            // A change mid-way carries on from where the spring is, with its speed, so nothing jumps.
+            Motion::Spring spring;
+            spring.snap (0.0f);
+            spring.target = 1.0f;
+            spring.step (0.1f, Motion::quick);
+            const float before = spring.value, speed = spring.velocity;
+            spring.target = -1.0f;
+            check (spring.value == before && spring.velocity == speed && speed > 0.0f, "a new target never makes the spring jump");
+
+            // In the window: knobs glide to a new sound and land exactly on it; pages slide and the overlay goes away.
+            LapizAudioProcessor processor;
+            const auto previousView = Settings::loadView();
+            Settings::saveView ("edit");
+            {
+                LapizAudioProcessorEditor editor (processor);
+                Motion::setOn (true);
+                Motion::pretendShowing() = true;
+                Motion::Driver::advanceAll (0.0);
+
+                std::vector<juce::Slider*> sliders;
+                std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+                {
+                    if (auto* sl = dynamic_cast<juce::Slider*> (&c)) sliders.push_back (sl);
+                    for (auto* child : c.getChildren()) collect (*child);
+                };
+                collect (editor);
+                auto gliding = [&] { int n = 0; for (auto* sl : sliders) if (sl->getProperties().contains ("motionShown")) ++n; return n; };
+
+                processor.loadFactoryPreset (5);
+                const int glidingNow = gliding();
+                Motion::Driver::advanceAll (0.12);
+                bool between = false;
+                for (auto* sl : sliders)
+                    if (sl->getProperties().contains ("motionShown"))
+                        between = between || std::abs (Motion::SliderGlide::shownProportion (*sl, 0.0f) - Motion::SliderGlide::proportion (*sl)) > 0.01f;
+                Motion::Driver::advanceAll (2.0);
+                check (glidingNow > 3 && between && gliding() == 0, "a new sound's knobs glide there (" + juce::String (glidingNow) + " of "
+                                                                     + juce::String ((int) sliders.size()) + " moved) and land exactly on it");
+
+                std::function<Motion::Transition* (juce::Component&)> findTransition = [&] (juce::Component& c) -> Motion::Transition*
+                {
+                    if (auto* t = dynamic_cast<Motion::Transition*> (&c)) return t;
+                    for (auto* child : c.getChildren()) if (auto* t = findTransition (*child)) return t;
+                    return nullptr;
+                };
+                auto* transition = findTransition (editor);
+                auto* chords = findButton (editor, "Chords");
+                if (chords != nullptr) clickButton (*chords);
+                Motion::Driver::advanceAll (0.08);
+                const bool sliding = transition != nullptr && transition->isVisible();
+                Motion::Driver::advanceAll (1.5);
+                check (sliding && ! transition->isVisible(), "switching views slides the pages over, then gets out of the way");
+
+                Motion::setOn (false);
+                processor.loadFactoryPreset (9);
+                check (gliding() == 0, "with Animations off, knobs jump straight to a new sound");
+            }
+            Motion::pretendShowing() = false;
+            Settings::saveView (previousView);
         }
 
         // The tests (and some hosts) make processors on the stack, and Windows gives a thread only 1 MB of it:

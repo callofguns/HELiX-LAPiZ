@@ -24,6 +24,7 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Presets**: 159 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses; save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
+- **Smooth springy motion**: pages and tabs slide over with a soft blur, the highlight under the chosen tab stretches across to the new one, the die spins and lands on a new face, knobs and sliders glide to a new sound with the numbers counting along, the waves spring up from flat, buttons squish when pressed, and names and messages change with an iOS-style blur. Turn Animations off in the settings menu (LAPiZ also starts with them off if Windows' own animation effects are off).
 
 ## Installing
 

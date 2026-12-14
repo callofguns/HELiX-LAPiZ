@@ -154,6 +154,7 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
 
     showOnState();
     tags = tagLine();
+    tagSwap.setText (tags);
     startTimerHz (4);
 }
 
@@ -214,7 +215,7 @@ void PlayPage::timerCallback()
     if (now != tags)
     {
         tags = now;
-        repaint (tagsArea);
+        tagSwap.setText (tags);
     }
 }
 
@@ -229,20 +230,22 @@ void PlayPage::paint (juce::Graphics& g)
     Theme::strokeSquircle (g, hero, Panel::panelRadius, 1.5f);
 
     // The tags: the first (the category) in white, the rest soft.
+    tagSwap.paint (g, tagsArea.toFloat(), [] (juce::Graphics& gg, const juce::String& line, juce::Rectangle<float> area)
     {
-        const auto first = tags.upToFirstOccurrenceOf ("  \xc2\xb7  ", false, false);
-        const auto rest = tags.fromFirstOccurrenceOf (first, false, false);
+        const auto& pp = Theme::get();
+        const auto first = line.upToFirstOccurrenceOf ("  \xc2\xb7  ", false, false);
+        const auto rest = line.fromFirstOccurrenceOf (first, false, false);
         const auto boldFont = Theme::bold (12.5f), plainFont = Theme::regular (12.5f);
         const float firstWidth = juce::GlyphArrangement::getStringWidth (boldFont, first);
         const float restWidth = juce::GlyphArrangement::getStringWidth (plainFont, rest);
-        const float x = (float) tagsArea.getCentreX() - (firstWidth + restWidth) * 0.5f;
-        g.setFont (boldFont);
-        g.setColour (p.ink);
-        g.drawText (first, juce::Rectangle<float> (x, (float) tagsArea.getY(), firstWidth + 2.0f, (float) tagsArea.getHeight()), juce::Justification::centredLeft);
-        g.setFont (plainFont);
-        g.setColour (p.soft);
-        g.drawText (rest, juce::Rectangle<float> (x + firstWidth, (float) tagsArea.getY(), restWidth + 4.0f, (float) tagsArea.getHeight()), juce::Justification::centredLeft);
-    }
+        const float x = area.getCentreX() - (firstWidth + restWidth) * 0.5f;
+        gg.setFont (boldFont);
+        gg.setColour (pp.ink);
+        gg.drawText (first, juce::Rectangle<float> (x, area.getY(), firstWidth + 2.0f, area.getHeight()), juce::Justification::centredLeft);
+        gg.setFont (plainFont);
+        gg.setColour (pp.soft);
+        gg.drawText (rest, juce::Rectangle<float> (x + firstWidth, area.getY(), restWidth + 4.0f, area.getHeight()), juce::Justification::centredLeft);
+    });
 
     g.setColour (p.ink);
     g.setFont (Theme::bold (13.0f));

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.11.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.12.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,6 +76,8 @@ target_sources(Lapiz PRIVATE
     Source/UI/Settings.h
     Source/UI/LapizLookAndFeel.h
     Source/UI/LabeledKnob.h
+    Source/UI/Motion.cpp
+    Source/UI/Motion.h
     Source/UI/WaveformView.h
     Source/UI/FilterView.h
     Source/UI/EnvelopeView.h

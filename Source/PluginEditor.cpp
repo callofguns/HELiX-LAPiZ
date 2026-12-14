@@ -26,6 +26,16 @@ LapizView::LapizView (LapizAudioProcessor& p)
     Theme::currentLook() = Settings::loadLook();
     lookAndFeel.refreshColours();
     setLookAndFeel (&lookAndFeel);
+    Motion::setOn (Settings::loadAnimations (Motion::systemAllowsAnimation()));
+
+    for (auto* highlight : { &viewHighlight, &tabHighlight })
+    {
+        highlight->colour = [] { return Theme::get().ink; };
+        highlight->squirclePath = [] (juce::Rectangle<float> r, float radius) { return Theme::squircle (r, radius); };
+        addAndMakeVisible (highlight);
+    }
+    viewHighlight.setButtons ({ &playButton, &chordsButton, &editButton });
+    tabHighlight.setButtons ({ &simpleTab, &wavesTab, &advancedTab, &effectsTab });
 
     for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
     {
@@ -64,7 +74,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
 
     settingsButton.onClick = [this] { showSettingsMenu(); };
     addAndMakeVisible (settingsButton);
-    registerHelp (settingsButton, "Settings: switch between the Dark and Daylight look, pick a window size, and choose whether LAPiZ updates itself. "
+    registerHelp (settingsButton, "Settings: switch between the Dark and Daylight look, pick a window size, turn animations on or off, and choose whether LAPiZ updates itself. "
                                   "Your choices are remembered for every LAPiZ you open.");
 
     addChildComponent (simplePage);
@@ -89,6 +99,8 @@ LapizView::LapizView (LapizAudioProcessor& p)
     addAndMakeVisible (modWheel);
     addAndMakeVisible (keyboard);
     addChildComponent (focusRing);
+    transition.background = [] { return Theme::get().ground; };
+    addChildComponent (transition);
     registerHelp (bendWheel, "Pitch wheel: drag up or down to bend the notes, like the wheel on a MIDI keyboard. It springs back to the middle "
                              "when you let go. How far it bends is in the settings menu. Double-click to reset.");
     registerHelp (modWheel, "Mod wheel: drag up to add vibrato, open the filter or move the wave. Pick which in the settings menu. "
@@ -104,6 +116,13 @@ LapizView::LapizView (LapizAudioProcessor& p)
 
     setSize (designWidth, designHeight);
 
+    // Every knob and slider glides to new values; every button and knob answers a press.
+    sliderGlide.attachTo (*this);
+    addMouseListener (&presses, true);
+    helpSwap.setText (helpText);
+    newsSwap.setText (versionTag);
+    ready = true;
+
     updater->addChangeListener (this);
     updater->checkAutomatically();
 }
@@ -111,6 +130,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
 LapizView::~LapizView()
 {
     updater->removeChangeListener (this);
+    removeMouseListener (&presses);
     setLookAndFeel (nullptr);
 }
 
@@ -147,6 +167,9 @@ void LapizView::showSettingsMenu()
     menu.addSubMenu ("Pitch wheel bends", bendMenu);
     menu.addSubMenu ("Mod wheel moves", modMenu);
 
+    menu.addSectionHeader ("Motion");
+    menu.addItem (6, "Animations", true, Motion::isOn());
+
     menu.addSectionHeader (updates ? "Updates" : "Updates (off in this build)");
     menu.addItem (3, "Update automatically", updates, updates && Settings::loadAutoUpdate());
     menu.addItem (4, status.state == Updater::State::checking ? "Checking for updates..." : "Check for updates now",
@@ -163,6 +186,11 @@ void LapizView::showSettingsMenu()
 
                             if (result == 1 || result == 2)
                                 safeThis->setLook (result == 2 ? Theme::Look::daylight : Theme::Look::dark);
+                            else if (result == 6)
+                            {
+                                Motion::setOn (! Motion::isOn());
+                                Settings::saveAnimations (Motion::isOn());
+                            }
                             else if (result == 3)
                                 Settings::saveAutoUpdate (! Settings::loadAutoUpdate());
                             else if (result == 4)
@@ -187,7 +215,14 @@ void LapizView::showSettingsMenu()
 
 void LapizView::changeListenerCallback (juce::ChangeBroadcaster*)
 {
-    repaint (0, getHeight() - footerHeight, getWidth(), footerHeight);
+    const auto news = updateText();
+    newsSwap.setText (news.isNotEmpty() ? news : juce::String (versionTag));
+    repaint (footerArea());
+}
+
+juce::Rectangle<int> LapizView::footerArea() const
+{
+    return { 0, getHeight() - footerHeight, getWidth(), footerHeight };
 }
 
 juce::String LapizView::updateText() const
@@ -229,6 +264,16 @@ void LapizView::registerHelp (juce::Component& component, const juce::String& te
 
 void LapizView::showView (View newView)
 {
+    if (ready && newView != view)
+        transition.run (*this, contentBounds, (int) newView > (int) view ? 1 : -1, [this, newView] { applyView (newView); });
+    else
+        applyView (newView);
+    viewHighlight.moveTo (newView == View::play ? &playButton : newView == View::chords ? &chordsButton : &editButton, ready);
+    tabHighlight.setVisible (newView == View::advanced);
+}
+
+void LapizView::applyView (View newView)
+{
     view = newView;
     const bool play = view == View::play, edit = view == View::advanced;
     playButton.setToggleState (play, juce::dontSendNotification);
@@ -250,6 +295,18 @@ void LapizView::showView (View newView)
 
 void LapizView::showPage (Page page)
 {
+    const Page current = wavesPage.isVisible() ? Page::waves : advancedPage.isVisible() ? Page::advanced
+                       : effectsPage.isVisible() ? Page::effects : Page::simple;
+    if (ready && view == View::advanced && page != current)
+        transition.run (*this, pageBounds, (int) page > (int) current ? 1 : -1, [this, page] { applyPage (page); });
+    else
+        applyPage (page);
+    tabHighlight.moveTo (page == Page::simple ? &simpleTab : page == Page::waves ? &wavesTab
+                       : page == Page::advanced ? &advancedTab : &effectsTab, ready);
+}
+
+void LapizView::applyPage (Page page)
+{
     const bool edit = view == View::advanced;
     simplePage.setVisible (edit && page == Page::simple);
     wavesPage.setVisible (edit && page == Page::waves);
@@ -270,7 +327,7 @@ void LapizView::setHelpText (const juce::String& text)
     if (helpText != text)
     {
         helpText = text;
-        repaint (0, getHeight() - footerHeight, getWidth(), footerHeight);
+        helpSwap.setText (text);
     }
 }
 
@@ -308,25 +365,32 @@ void LapizView::paint (juce::Graphics& g)
     // Footer: help text on the left, version on the right
     auto footer = getLocalBounds().removeFromBottom (footerHeight).reduced (20, 0);
 
-    // News about updates replaces the version number while there is some.
-    const auto news = updateText();
-    if (news.isNotEmpty())
+    // News about updates replaces the version number while there is some. Both change with a blur.
+    const bool news = newsSwap.getText() != versionTag;
+    newsSwap.paint (g, footer.withLeft (footer.getRight() - 330).toFloat(), [] (juce::Graphics& gg, const juce::String& text, juce::Rectangle<float> r)
     {
-        g.setColour (p.sound);
-        g.setFont (Theme::bold (12.5f));
-        g.drawFittedText (news, footer.removeFromRight (330), juce::Justification::centredRight, 2);
-        footer.removeFromRight (16);
-    }
-    else
-    {
-        g.setColour (p.soft);
-        g.setFont (Theme::regular (12.0f));
-        g.drawText (versionTag, footer.removeFromRight (90), juce::Justification::centredRight);
-    }
+        const auto& pp = Theme::get();
+        if (text == versionTag)
+        {
+            gg.setColour (pp.soft);
+            gg.setFont (Theme::regular (12.0f));
+            gg.drawText (text, r, juce::Justification::centredRight);
+        }
+        else
+        {
+            gg.setColour (pp.sound);
+            gg.setFont (Theme::bold (12.5f));
+            gg.drawFittedText (text, r.toNearestInt(), juce::Justification::centredRight, 2);
+        }
+    });
+    footer.removeFromRight (news ? 346 : 90);
 
-    g.setColour (p.ink);
-    g.setFont (Theme::regular (13.5f));
-    g.drawFittedText (helpText, footer, juce::Justification::centredLeft, 2);
+    helpSwap.paint (g, footer.toFloat(), [] (juce::Graphics& gg, const juce::String& text, juce::Rectangle<float> r)
+    {
+        gg.setColour (Theme::get().ink);
+        gg.setFont (Theme::regular (13.5f));
+        gg.drawFittedText (text, r.toNearestInt(), juce::Justification::centredLeft, 2);
+    });
 }
 
 void LapizView::resized()
@@ -343,6 +407,7 @@ void LapizView::resized()
     presetBar.setBounds (header.withX (12 + libraryWidth + 10).withWidth (396));
 
     area.removeFromBottom (footerHeight);
+    contentBounds = area.withTrimmedBottom (keyboardHeight);
     auto keyboardRow = area.removeFromBottom (keyboardHeight).reduced (20, 0).withTrimmedBottom (4);
     bendWheel.setBounds (keyboardRow.removeFromLeft (26));
     keyboardRow.removeFromLeft (6);
@@ -365,10 +430,16 @@ void LapizView::resized()
         tabs.removeFromLeft (6);
     }
     chordsPage.setBounds (area.withTrimmedBottom (8));
+    pageBounds = edit;
     simplePage.setBounds (edit);
     wavesPage.setBounds (edit);
     advancedPage.setBounds (edit);
     effectsPage.setBounds (edit);
+
+    viewHighlight.setBounds (playButton.getBounds().getUnion (editButton.getBounds()));
+    tabHighlight.setBounds (simpleTab.getBounds().getUnion (effectsTab.getBounds()));
+    viewHighlight.refresh();
+    tabHighlight.refresh();
 }
 
 //==============================================================================

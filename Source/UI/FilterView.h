@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Motion.h"
 #include "Theme.h"
 #include "../Circuits.h"
 #include "../FilterMath.h"
@@ -24,6 +25,7 @@ public:
           circuit (state.getRawParameterValue ("circuit")),
           liveCutoff (liveCutoffHz)
     {
+        glides.setTargets ({ std::log2 (juce::jmax (1.0f, cutoff->load())), resonance->load() });
         startTimerHz (30);
     }
 
@@ -60,14 +62,15 @@ public:
         // The response curve
         const double sampleRate = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
         const int filterType = (int) type->load();
-        const float knobCutoffHz = FilterMath::clampCutoff (cutoff->load(), sampleRate);
+        const float knobCutoffHz = FilterMath::clampCutoff (std::exp2 (glides[0]), sampleRate); // glides to a new sound
         const float live = liveCutoff.load();
         const float cutoffHz = live > 0.0f ? live : knobCutoffHz;
-        const float q = FilterMath::resonanceToQ (resonance->load());
+        const float res = juce::jlimit (0.0f, 1.0f, glides[1]);
+        const float q = FilterMath::resonanceToQ (res);
         const bool steep = slope->load() > 0.5f;
         const int circuitNow = (int) circuit->load();
         const bool ladder = circuitNow == Circuits::ladder, diode = circuitNow == Circuits::diode;
-        const float k = diode ? Circuits::diodeFeedback (resonance->load()) : Circuits::ladderFeedback (resonance->load());
+        const float k = diode ? Circuits::diodeFeedback (res) : Circuits::ladderFeedback (res);
         const float ladderGain = diode ? Circuits::Ladder::diodeOutputGain (filterType, steep, k) : Circuits::Ladder::outputGain (filterType, k);
         constexpr float plainQ = 0.7071f;
 
@@ -108,6 +111,7 @@ private:
     void timerCallback() override
     {
         const float t = type->load(), c = cutoff->load(), r = resonance->load(), l = liveCutoff.load();
+        glides.setTargets ({ std::log2 (juce::jmax (1.0f, c)), r });
         const float sl = slope->load(), ci = circuit->load();
         if (t != lastType || c != lastCutoff || r != lastResonance || l != lastLive || sl != lastSlope || ci != lastCircuit)
         {
@@ -131,5 +135,6 @@ private:
     std::atomic<float>* slope;
     std::atomic<float>* circuit;
     const std::atomic<float>& liveCutoff;
+    Motion::Glide<2> glides { [this] { repaint(); } }; // log2 of the cutoff, and the resonance
     float lastType = -1.0f, lastCutoff = -1.0f, lastResonance = -1.0f, lastLive = -1.0f, lastSlope = -1.0f, lastCircuit = -1.0f;
 };

@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Favorites.h"
 #include "Icons.h"
+#include "Motion.h"
 #include "Settings.h"
 #include "Theme.h"
 #include "../FactoryPresets.h"
@@ -13,6 +14,29 @@
 // favorites (a roll of the die is saved first), roll the die for a brand-new sound, or Save to keep the current sound.
 class PresetBar : public juce::Component, private juce::ChangeListener
 {
+    // The preset's name, which changes with a blur when a new sound loads.
+    struct NameButton : public juce::TextButton
+    {
+        Motion::TextSwap swap { [this] { repaint(); } };
+
+        void show (const juce::String& name)
+        {
+            setButtonText (name);
+            swap.setText (name);
+        }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+        {
+            getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), highlighted, down);
+            swap.paint (g, getLocalBounds().reduced (3, 0).toFloat(), [] (juce::Graphics& gg, const juce::String& text, juce::Rectangle<float> r)
+            {
+                gg.setColour (Theme::get().ink);
+                gg.setFont (Theme::regular (14.0f));
+                gg.drawFittedText (text, r.toNearestInt(), juce::Justification::centred, 1, 0.85f);
+            });
+        }
+    };
+
 public:
     explicit PresetBar (LapizAudioProcessor& p) : processor (p)
     {
@@ -273,7 +297,7 @@ private:
 
     void refresh()
     {
-        nameButton.setButtonText (processor.getPresetName());
+        nameButton.show (processor.getPresetName());
         favoriteButton.setEnabled (Favorites::canStar (processor));
         favoriteButton.setToggleState (Favorites::isStarred (processor), juce::dontSendNotification);
     }
@@ -284,7 +308,8 @@ private:
     static constexpr int favoriteIdBase = 100000;
 
     IconButton previous { "Previous preset", IconButton::Icon::previous }, next { "Next preset", IconButton::Icon::next };
-    juce::TextButton nameButton, saveButton { "Save" };
+    NameButton nameButton;
+    juce::TextButton saveButton { "Save" };
     IconButton favoriteButton { "Favorite", IconButton::Icon::star }, surpriseButton { "Surprise me", IconButton::Icon::die };
     std::unique_ptr<juce::FileChooser> chooser;
 };

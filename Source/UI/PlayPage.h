@@ -74,6 +74,7 @@ private:
     juce::Rectangle<int> tagsArea, attackLabel, releaseLabel, waveShapeValue;
     juce::Rectangle<float> lfoDisplay, filterDisplay, roomDisplay, reelsDisplay;
     juce::String tags;
+    Motion::TextSwap tagSwap { [this] { repaint (tagsArea); } }; // the tags change with a blur
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayPage)
 };

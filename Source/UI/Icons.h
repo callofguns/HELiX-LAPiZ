@@ -1,7 +1,62 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Motion.h"
 #include "Theme.h"
+
+// The die's roll: one full turn that overshoots and settles back, growing a little on the way, and landing on a
+// new face. Also turns the gear an eighth of a turn when the settings open.
+class Spinner
+{
+public:
+    explicit Spinner (juce::Component& ownerToRepaint)
+        : owner (ownerToRepaint),
+          driver ([this] (float dt) { const bool moving = spring.step (dt, Motion::quick, 0.0008f); owner.repaint(); return moving; })
+    {}
+
+    void spin (bool newFace)
+    {
+        if (! Motion::isOn())
+            return;
+        if (newFace)
+        {
+            oldFace = shownFace();
+            do face = juce::Random::getSystemRandom().nextInt ({ 1, 7 }); while (face == oldFace);
+        }
+        spring.snap (0.0f);
+        spring.target = 1.0f;
+        driver.start();
+    }
+
+    // How far round (0 to 1, a little past 1 at the bounce) and how big (1 at rest).
+    float turn() const  { return spring.value; }
+    float scale() const { return 1.0f + 0.22f * std::sin (juce::MathConstants<float>::pi * juce::jlimit (0.0f, 1.0f, spring.value)); }
+    int shownFace() const { return spring.isMoving() && spring.value < 0.5f ? oldFace : face; }
+
+    // Rotates and grows what's drawn after it, around `centre`, by `turns` of a full turn at the top of the spin.
+    juce::AffineTransform transform (juce::Point<float> centre, float turns) const
+    {
+        return juce::AffineTransform::rotation (turn() * turns * juce::MathConstants<float>::twoPi, centre.x, centre.y)
+                   .scaled (scale(), scale(), centre.x, centre.y);
+    }
+
+    // The pips of a die face (1 to 6) around `c`, `offset` from the middle.
+    static void drawPips (juce::Graphics& g, juce::Point<float> c, float offset, float pip, int face)
+    {
+        static const std::vector<std::pair<int, int>> faces[] {
+            {}, { { 0, 0 } }, { { -1, -1 }, { 1, 1 } }, { { -1, -1 }, { 0, 0 }, { 1, 1 } },
+            { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }, { { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } },
+            { { -1, -1 }, { -1, 0 }, { -1, 1 }, { 1, -1 }, { 1, 0 }, { 1, 1 } } };
+        for (auto [dx, dy] : faces[juce::jlimit (1, 6, face)])
+            g.fillEllipse (juce::Rectangle<float> (pip, pip).withCentre (c.translated ((float) dx * offset, (float) dy * offset)));
+    }
+
+private:
+    juce::Component& owner;
+    int face = 5, oldFace = 5; // the die shows five until its first roll
+    Motion::Spring spring;
+    Motion::Driver driver;
+};
 
 // LAPiZ's icons, all drawn the same way: one outline stroke in the text color, on a small square
 // button with a rounded hairline border. Chevrons step through lists, the star marks a favorite
@@ -19,6 +74,12 @@ public:
 
     // In the Sound color, border and icon, so it stands out (the die).
     void setAccent (bool on) { accent = on; repaint(); }
+
+    void clicked() override
+    {
+        if (icon == Icon::die || icon == Icon::gear)
+            spinner.spin (icon == Icon::die);
+    }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
@@ -75,12 +136,12 @@ public:
 
             case Icon::die:
             {
-                // A die showing five.
+                // A die, showing five until it's rolled.
+                juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (spinner.transform (c, 1.0f));
                 const auto face = juce::Rectangle<float> (size * 1.9f, size * 1.9f).withCentre (c);
                 Theme::strokeSquircle (g, face, 3.0f, 1.5f);
-                const float pip = size * 0.3f, offset = face.getWidth() * 0.26f;
-                for (auto [dx, dy] : { std::pair { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } })
-                    g.fillEllipse (juce::Rectangle<float> (pip, pip).withCentre (c.translated ((float) dx * offset, (float) dy * offset)));
+                Spinner::drawPips (g, c, face.getWidth() * 0.26f, size * 0.3f, spinner.shownFace());
                 break;
             }
 
@@ -108,6 +169,8 @@ public:
             case Icon::gear:
             {
                 // Eight teeth around a ring, drawn as one outline, with a hole in the middle.
+                juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (spinner.transform (c, 0.125f));
                 const float outer = size * 1.05f, inner = size * 0.78f;
                 juce::Path gear;
                 for (int i = 0; i < 8; ++i)
@@ -133,4 +196,5 @@ public:
 private:
     Icon icon;
     bool accent = false;
+    Spinner spinner { *this };
 };
