@@ -34,6 +34,37 @@ namespace Favorites
         return key.isNotEmpty() && Settings::loadFavorites().contains (key);
     }
 
+    // Your favorites that still exist, in the order you starred them.
+    struct Item
+    {
+        juce::String name;
+        int factoryIndex = -1; // -1 for one of your presets
+        juce::File file;
+        juce::String key;
+    };
+
+    inline std::vector<Item> list()
+    {
+        std::vector<Item> found;
+        for (auto& key : Settings::loadFavorites())
+        {
+            if (key.startsWith ("factory:"))
+            {
+                const auto name = key.fromFirstOccurrenceOf ("factory:", false, false);
+                for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
+                    if (name == FactoryPresets::list()[(size_t) i].name)
+                        found.push_back ({ name, i, {}, key });
+            }
+            else if (key.startsWith ("file:"))
+            {
+                const juce::File file (key.fromFirstOccurrenceOf ("file:", false, false));
+                if (file.existsAsFile())
+                    found.push_back ({ file.getFileNameWithoutExtension(), -1, file, key });
+            }
+        }
+        return found;
+    }
+
     // Stars the current sound, or takes its star off. Returns false if nothing changed.
     inline bool toggle (LapizAudioProcessor& processor)
     {

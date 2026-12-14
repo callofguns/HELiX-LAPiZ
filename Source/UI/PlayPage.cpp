@@ -32,7 +32,8 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     // ---- Roll: the die, big ----
     addAndMakeVisible (rollBar);
     registerHelp (rollBar.getRollButton(), "Roll a new sound: the die makes a brand-new sound from scratch, always a musical one. "
-                                           "Every roll is different, so there's no end to them. Pick what kind of sound to roll from the menu beside it.");
+                                           "Every roll is different: many grow a wavetable of their own that no other sound has, and the die stays "
+                                           "away from your last few rolls. Pick what kind of sound to roll from the menu beside it.");
     registerHelp (rollBar.getBackButton(), "Back: returns to your previous roll, with any changes you made to it. "
                                            "After loading a preset, it takes you back to your last roll.");
     registerHelp (rollBar.getForwardButton(), "Forward: goes to your next roll again, after you've gone back.");
@@ -41,6 +42,11 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (rollBar.getKindButton(), "Roll type: what kind of sound the die makes. Anything, or just pads, plucks, keys, bells, leads, basses, arps or textures.");
     registerHelp (rollBar.getKeepButton(), "Keep: stars this sound. A roll is saved into your presets (Documents\\LAPiZ\\Presets) under its name, "
                                            "so you'll find it in Favorites and Mine. Click again to take the star off.");
+    registerHelp (rollBar.getMixButton(), "Mix: blends this sound with another (a favorite, one of your last rolls, a built-in sound "
+                                          "or one of your presets) into a new sound between the two. Mix again for another blend of the "
+                                          "same two, or Vary to change this sound a little.");
+    registerHelp (rollBar.getShareButton(), "Share: copies this sound as a short code you can paste anywhere. Anyone with LAPiZ pastes "
+                                            "it back here to get the exact same sound.");
 
     wave.setDrawBackground (false);
     addAndMakeVisible (wave);
@@ -349,7 +355,9 @@ void PlayPage::resized()
     // ---- The waves, Attack and Release ----
     {
         auto h = hero.toNearestInt();
-        rollBar.setBounds (h.getCentreX() - RollBar::rollCentre, h.getY() + 14, RollBar::rowWidth, 38); // the Roll button itself is centered
+        // The Roll button itself is centered, unless that would push the row's end off the panel.
+        const int rowX = juce::jmax (h.getX() + 14, juce::jmin (h.getCentreX() - RollBar::rollCentre, h.getRight() - 14 - RollBar::rowWidth));
+        rollBar.setBounds (rowX, h.getY() + 14, RollBar::rowWidth, 38);
         tagsArea = h.withTrimmedTop (60).withHeight (20);
         auto sides = h.withTrimmedTop (90).withTrimmedBottom (20);
         auto left = sides.removeFromLeft (84).withTrimmedLeft (20);

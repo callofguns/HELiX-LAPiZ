@@ -21,6 +21,15 @@ plain-English controls, hover help on everything and live visual feedback.
   Leads, Basses, Arps or Textures), use the arrows to go back to an earlier roll (your changes to it are kept), and click the star to keep a roll:
   it's saved into your presets and starred in one click. The padlock **keeps parts of the sound** you like (the wave, envelope,
   filter, movement, thickness or effects) while the die rolls everything else.
+  About a third of rolls **grow a wavetable of their own** (a "rolled wave" no other sound has), some start from a
+  built-in sound and change it all over, and the die stays away from your last few rolls, so it doesn't repeat itself.
+- **Mix** (the two rings beside the die): blends the sound playing with another (a favorite, one of your last rolls, a
+  built-in sound or one of your presets) into a new sound between the two, taking some parts from each and blending
+  the rest, with a wave that morphs from one sound's wave to the other's. **Mix again** makes another blend of the
+  same two; **Vary** changes the sound playing a little, all over.
+- **Share codes** (the Share button beside the die, or the preset list): **Copy sound code** puts the whole sound on
+  the clipboard as one line of text (like `LAPiZ-1-eNpj...`) to paste anywhere; **Paste sound code** loads one, exactly
+  as it was made. A roll's code is a couple of hundred characters; a drawn wavetable makes it longer.
 - **Presets**: 159 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses; save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.

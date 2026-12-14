@@ -5,6 +5,7 @@
 #include "Icons.h"
 #include "Motion.h"
 #include "Settings.h"
+#include "ShareActions.h"
 #include "Theme.h"
 #include "../FactoryPresets.h"
 #include "../PluginProcessor.h"
@@ -132,22 +133,8 @@ private:
     static std::vector<std::pair<juce::String, Entry>> favoriteEntries()
     {
         std::vector<std::pair<juce::String, Entry>> found;
-        for (auto& key : Settings::loadFavorites())
-        {
-            if (key.startsWith ("factory:"))
-            {
-                const auto name = key.fromFirstOccurrenceOf ("factory:", false, false);
-                for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
-                    if (name == FactoryPresets::list()[(size_t) i].name)
-                        found.push_back ({ name, Entry { i, {} } });
-            }
-            else if (key.startsWith ("file:"))
-            {
-                const juce::File file (key.fromFirstOccurrenceOf ("file:", false, false));
-                if (file.existsAsFile())
-                    found.push_back ({ file.getFileNameWithoutExtension(), Entry { -1, file } });
-            }
-        }
+        for (auto& item : Favorites::list())
+            found.push_back ({ item.name, Entry { item.factoryIndex, item.file } });
         return found;
     }
 
@@ -245,6 +232,8 @@ private:
         }
 
         menu.addSeparator();
+        menu.addItem (-4, "Copy sound code (to share)");
+        menu.addItem (-5, "Paste sound code");
         menu.addItem (-2, "Open presets folder");
 
         juce::Component::SafePointer<PresetBar> safeThis (this);
@@ -253,7 +242,11 @@ private:
                             {
                                 if (safeThis == nullptr)
                                     return;
-                                if (result == -2)
+                                if (result == -4)
+                                    ShareActions::copy (safeThis->processor, safeThis->nameButton);
+                                else if (result == -5)
+                                    ShareActions::paste (safeThis->processor, safeThis->nameButton);
+                                else if (result == -2)
                                 {
                                     LapizAudioProcessor::presetFolder().createDirectory();
                                     LapizAudioProcessor::presetFolder().startAsProcess();

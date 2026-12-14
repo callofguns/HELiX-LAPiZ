@@ -8,6 +8,9 @@
 #include <functional>
 #include "PluginProcessor.h"
 #include "Surprise.h"
+#include "Mix.h"
+#include "ShareCode.h"
+#include "TableRecipes.h"
 #include "Circuits.h"
 #include "UpdateLogic.h"
 #include "FactoryPresets.h"
@@ -474,6 +477,12 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
         juce::Random random (7);
         processor.loadSurprise (random);
     }
+    for (auto& option : options)
+        if (option.startsWith ("roll=")) // roll=<seed>: the die's roll from that seed
+        {
+            juce::Random random (option.fromFirstOccurrenceOf ("roll=", false, false).getLargeIntValue());
+            processor.loadSurprise (random);
+        }
     if (options.contains ("chords"))
     {
         // A progression, with its second chord playing (lit on the piano below).
@@ -570,6 +579,17 @@ int main (int argc, char** argv)
 
     if (argc == 3 && juce::String (argv[1]) == "--snapshot")
         return saveWavesSnapshot (juce::File (juce::String (argv[2])));
+
+    // LapizTests.exe --roll <seed>: prints what the die makes from that seed (for balancing rolls).
+    if (argc == 3 && juce::String (argv[1]) == "--roll")
+    {
+        juce::Random random (juce::String (argv[2]).getLargeIntValue());
+        const auto sound = Surprise::make (random);
+        std::cout << sound.name << ", table " << sound.table << ", rolled wave " << (juce::int64) sound.growSeed << std::endl;
+        for (auto& [id, value] : sound.settings)
+            std::cout << "  " << id << " " << value << std::endl;
+        return 0;
+    }
 
     // LapizTests.exe --presets: prints how loud each built-in preset plays a chord, for balancing them.
     // With Analog up every note starts differently, so each chord is played 8 times: the highest peak
@@ -1254,10 +1274,11 @@ int main (int argc, char** argv)
             processor.setDrawnTable (frames, "Locked drawing");
             processor.setRollLocks (Surprise::lockWave);
             processor.loadSurprise (random);
-            const bool drawingKept = processor.getTableChoice().kind == TableChoice::Kind::drawn;
+            const bool drawingKept = processor.getTableChoice().kind == TableChoice::Kind::drawn
+                                  && processor.getTableChoice().name == "Locked drawing";
             processor.setRollLocks (0);
             processor.loadSurprise (random);
-            check (drawingKept && processor.getTableChoice().kind == TableChoice::Kind::factory,
+            check (drawingKept && processor.getTableChoice().name != "Locked drawing",
                    "a drawn wavetable stays with the Wave locked, and is rolled again once it's unlocked");
 
             // Locked parts from one kind on a roll of another still play at a good level.
@@ -1333,6 +1354,298 @@ int main (int argc, char** argv)
         check (! processor.isOnRoll() && processor.canGoBackToRoll(), "a kept roll is a preset now, and Back still reaches your rolls");
         Settings::saveFavorites (previousFavorites);
         file.deleteFile();
+    }
+
+    // ---- Rolled waves: wavetables the die grows for a sound ----
+    {
+        auto frameRms = [] (const Wavetable::Frame& f) { double s = 0; for (auto v : f) s += (double) v * v; return std::sqrt (s / (double) f.size()); };
+        auto difference = [] (const Wavetable::Frame& a, const Wavetable::Frame& b)
+        {
+            double s = 0; for (size_t i = 0; i < a.size(); ++i) s += (double) (a[i] - b[i]) * (a[i] - b[i]);
+            return std::sqrt (s / (double) a.size());
+        };
+        bool wellMade = true;
+        int sameAsNeighbor = 0;
+        for (juce::uint32 seed = 1; seed <= 60; ++seed)
+        {
+            const auto frames = TableRecipes::grow (seed * 2654435761u);
+            wellMade = wellMade && frames.size() == 4;
+            for (auto& f : frames)
+            {
+                float peak = 0.0f;
+                for (auto v : f) { wellMade = wellMade && std::isfinite (v); peak = std::max (peak, std::abs (v)); }
+                const double rms = frameRms (f);
+                wellMade = wellMade && peak <= 1.0001f && rms > 0.2 && rms < 0.6;
+            }
+            const auto next = TableRecipes::grow ((seed + 1) * 2654435761u);
+            if (difference (frames.back(), next.back()) < 0.05)
+                ++sameAsNeighbor;
+        }
+        check (wellMade, "every rolled wave is finite, below full scale and about as loud as a saw");
+        check (sameAsNeighbor == 0, "different numbers grow different rolled waves");
+        check (difference (TableRecipes::grow (42)[2], TableRecipes::grow (42)[2]) == 0.0, "the same number always grows the same rolled wave");
+
+        int grown = 0;
+        for (int seed = 1; seed <= 250; ++seed)
+        {
+            juce::Random random (seed);
+            grown += Surprise::make (random).growSeed != 0 ? 1 : 0;
+        }
+        std::cout << "      " << grown << " of 250 rolls grow a wave of their own" << std::endl;
+        check (grown > 50 && grown < 125, "about a third of rolls grow a wavetable of their own");
+
+        // A roll with a rolled wave saves small and comes back the same, and isn't taken for one of your drawings.
+        LapizAudioProcessor processor;
+        int seed = 1;
+        for (;; ++seed)
+        {
+            juce::Random probe (seed);
+            if (Surprise::make (probe).growSeed != 0)
+                break;
+        }
+        juce::Random random (seed);
+        processor.loadSurprise (random);
+        const auto choice = processor.getTableChoice();
+        juce::MemoryBlock state;
+        processor.getStateInformation (state);
+        LapizAudioProcessor reopened;
+        reopened.setStateInformation (state.getData(), (int) state.getSize());
+        const auto back = reopened.getTableChoice();
+        check (choice.kind == TableChoice::Kind::drawn && choice.made && choice.recipe.startsWith ("grow:")
+                   && choice.name.startsWith ("Rolled wave") && processor.getLastDrawing().keyframes.empty(),
+               "a roll can play a rolled wave, which isn't mistaken for one of your drawings");
+        check (back.recipe == choice.recipe && back.keyframes.size() == choice.keyframes.size()
+                   && difference (back.keyframes[1], choice.keyframes[1]) == 0.0 && state.getSize() < 8000,
+               "a rolled wave saves as its recipe (" + juce::String ((int) state.getSize()) + " bytes) and comes back the same");
+    }
+
+    // ---- Rolls stay away from your last ones ----
+    {
+        // The same 80 rolls' wavetables and characters, with LAPiZ's memory of your last rolls and without it.
+        auto signature = [] (LapizAudioProcessor& p)
+        {
+            auto v = [&p] (const char* id) { return juce::String (juce::roundToInt (p.getState().getRawParameterValue (id)->load() * 4.0f)); };
+            return p.getTableChoice().name + "/" + v ("filterType") + v ("lfoTarget") + v ("lfoAmount") + v ("unisonVoices") + v ("mono")
+                 + v ("chorusOn") + v ("delayOn") + v ("reverbOn") + v ("distOn") + v ("tapeOn") + v ("circuit");
+        };
+        LapizAudioProcessor remembering;
+        juce::Random random (2024);
+        juce::StringArray signatures;
+        int sameTableTwice = 0;
+        juce::String lastTable;
+        for (int i = 0; i < 80; ++i)
+        {
+            remembering.loadSurprise (random);
+            signatures.addIfNotAlreadyThere (signature (remembering));
+            sameTableTwice += remembering.getTableChoice().name == lastTable ? 1 : 0;
+            lastTable = remembering.getTableChoice().name;
+        }
+        int forgetfulSameTable = 0;
+        lastTable = {};
+        for (int i = 0; i < 80; ++i)
+        {
+            LapizAudioProcessor forgetful; // a new one each time: no memory
+            juce::Random r (5000 + i);
+            forgetful.loadSurprise (r);
+            forgetfulSameTable += forgetful.getTableChoice().name == lastTable ? 1 : 0;
+            lastTable = forgetful.getTableChoice().name;
+        }
+        std::cout << "      80 rolls: " << signatures.size() << " different characters; the same wavetable twice in a row "
+                  << sameTableTwice << " times (" << forgetfulSameTable << " without the memory)" << std::endl;
+        check (signatures.size() >= 76, "80 rolls in a row are (almost) all different in character");
+        check (sameTableTwice <= 2 && sameTableTwice < forgetfulSameTable, "rolls rarely play the same wavetable twice in a row");
+    }
+
+    // ---- Mixing two sounds ----
+    {
+        LapizAudioProcessor processor;
+        const auto defaults = processor.defaults();
+        int padIndex = -1, bassIndex = -1, pluckIndex = -1;
+        for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
+        {
+            const juce::String category (FactoryPresets::list()[(size_t) i].category);
+            if (category == "Pad" && padIndex < 0) padIndex = i;
+            if (category == "Bass" && bassIndex < 0) bassIndex = i;
+            if (category == "Pluck" && pluckIndex < 0) pluckIndex = i;
+        }
+
+        // Every control in the mix is one of the two sounds' (a choice) or between them (a knob).
+        bool between = true, namesOk = true, someMorph = false, someWhole = false;
+        const auto pad = processor.snapshotOfFactoryPreset (padIndex), bass = processor.snapshotOfFactoryPreset (bassIndex);
+        for (int s = 0; s < 40; ++s)
+        {
+            juce::Random random (s);
+            const auto mix = Mix::blend (random, pad, bass, defaults);
+            for (auto& [id, value] : mix.values)
+            {
+                const float a = pad.get (id), b = bass.get (id);
+                if (id == "position" || id == "volume")
+                    continue;
+                if (Mix::choices().count (id) != 0)
+                    between = between && (value == a || value == b);
+                else
+                    between = between && value >= std::min (a, b) - 1.0e-5f && value <= std::max (a, b) + 1.0e-5f;
+            }
+            between = between && mix.get ("volume") <= std::max (pad.get ("volume"), bass.get ("volume")) + 1.0e-5f;
+            namesOk = namesOk && mix.name != pad.name && mix.name != bass.name && ! Surprise::isTaken (mix.name) && mix.name.isNotEmpty();
+            someMorph = someMorph || mix.recipe.startsWith ("morph:");
+            someWhole = someWhole || mix.recipe == pad.recipe || mix.recipe == bass.recipe;
+        }
+        check (between, "a mix takes every switch and choice from one sound, and every knob from between the two");
+        check (namesOk, "a mix gets a name of its own (never a built-in preset's, or either sound's)");
+        check (someMorph && someWhole, "a mix plays a wave blended from both sounds' waves, or sometimes one sound's wavetable");
+
+        // In the plugin: a mix is a new sound among your rolls, Mix again makes another, and both play well.
+        processor.loadFactoryPreset (padIndex);
+        juce::Random random (77);
+        processor.mixWith (random, processor.snapshotOfFactoryPreset (pluckIndex));
+        const auto first = processor.getPresetName();
+        const bool onRoll = processor.isOnRoll() && processor.canMixAgain() && Favorites::canStar (processor);
+        processor.mixAgain (random);
+        check (onRoll && processor.getPresetName() != first && processor.getRollCount() == 2 && processor.canGoBackToRoll(),
+               "a mix joins your rolls (so you can star it or go back), and Mix again makes another mix of the same two");
+        juce::MemoryBlock state;
+        processor.getStateInformation (state);
+        LapizAudioProcessor reopened;
+        reopened.setStateInformation (state.getData(), (int) state.getSize());
+        check (reopened.getTableChoice().name == processor.getTableChoice().name
+                   && reopened.getTableChoice().keyframes.size() == processor.getTableChoice().keyframes.size(),
+               "a mix's wavetable saves and comes back");
+
+        // Mixes of all kinds of sounds play at a good level.
+        bool allPlay = true;
+        float loudest = 0.0f;
+        double quietest = 1.0;
+        const int presetCount = (int) FactoryPresets::list().size();
+        for (int s = 0; s < 120; ++s)
+        {
+            const int a = 1 + (s * 37) % (presetCount - 1), b = 1 + (s * 101 + 13) % (presetCount - 1);
+            const auto level = playChord ([a, b, s] (LapizAudioProcessor& p)
+            {
+                juce::Random r (s);
+                p.loadFactoryPreset (a);
+                if (s % 4 == 3)
+                    p.varySound (r);
+                else
+                    p.mixWith (r, p.snapshotOfFactoryPreset (b));
+            });
+            const bool ok = level.finite && level.rms > 0.005 && level.peak < 1.0f;
+            if (! ok)
+                std::cout << "      mix " << s << " (" << FactoryPresets::list()[(size_t) a].name << " + "
+                          << FactoryPresets::list()[(size_t) b].name << "): peak " << level.peak << ", rms " << level.rms << std::endl;
+            allPlay = allPlay && ok;
+            loudest = std::max (loudest, level.peak);
+            quietest = std::min (quietest, level.rms);
+        }
+        std::cout << "      120 mixes and variations: loudest peak " << loudest << ", quietest rms " << quietest << std::endl;
+        check (allPlay, "every mix and variation is audible and below full scale");
+
+        // Vary: small changes, the same switches and wavetable, a new name.
+        processor.loadFactoryPreset (padIndex);
+        const auto before = processor.snapshot();
+        processor.varySound (random);
+        const auto after = processor.snapshot();
+        bool small = true, changed = false;
+        for (auto& [id, value] : after.values)
+        {
+            const float was = before.get (id);
+            if (Mix::choices().count (id) != 0)
+                small = small && value == was;
+            else
+                small = small && std::abs (value - was) <= 0.125f;
+            changed = changed || std::abs (value - was) > 1.0e-3f;
+        }
+        check (small && changed && after.recipe == before.recipe && after.name != before.name && processor.isOnRoll(),
+               "Vary changes the sound a little (its knobs, never its switches or wavetable) as a new sound");
+    }
+
+    // ---- Share codes ----
+    {
+        LapizAudioProcessor processor;
+        const auto defaults = processor.defaults();
+        bool listed = true, choicesListed = true;
+        for (auto* param : processor.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+            {
+                const auto id = ranged->getParameterID();
+                listed = listed && ShareCode::order().contains (id);
+                const bool isChoice = dynamic_cast<juce::AudioParameterChoice*> (param) != nullptr
+                                   || dynamic_cast<juce::AudioParameterBool*> (param) != nullptr;
+                choicesListed = choicesListed && isChoice == (Mix::choices().count (id) != 0);
+            }
+        check (listed && ShareCode::order().size() == (int) defaults.size(), "share codes number every control (add new ones to the end of the list)");
+        check (choicesListed, "mixing knows which controls are choices or switches");
+
+        // Each kind of sound comes back exactly from its code, in another LAPiZ.
+        auto sameSound = [] (const Snapshot& a, const Snapshot& b, float frameTolerance)
+        {
+            bool same = a.name == b.name && a.recipe == b.recipe && a.frames.size() == b.frames.size();
+            for (auto& [id, value] : a.values)
+                same = same && std::abs (value - b.get (id, -1.0f)) < 2.0e-5f;
+            for (size_t f = 0; same && f < a.frames.size(); ++f)
+            {
+                double err = 0.0;
+                for (size_t i = 0; i < a.frames[f].size(); ++i)
+                    err += (double) (a.frames[f][i] - b.frames[f][i]) * (a.frames[f][i] - b.frames[f][i]);
+                same = std::sqrt (err / (double) a.frames[f].size()) < frameTolerance;
+            }
+            return same;
+        };
+        bool allBack = true;
+        juce::String lengths;
+        auto roundTrip = [&] (const juce::String& what, float frameTolerance)
+        {
+            const auto code = processor.getShareCode();
+            LapizAudioProcessor other;
+            const bool loaded = other.loadShareCode (code);
+            const bool same = loaded && sameSound (processor.snapshot(), other.snapshot(), frameTolerance)
+                           && other.getTableChoice().name == processor.getTableChoice().name && other.isOnRoll();
+            if (! same)
+                std::cout << "      " << what << " didn't come back from its code" << std::endl;
+            allBack = allBack && same;
+            lengths << what << " " << code.length() << ", ";
+            return code;
+        };
+        processor.loadFactoryPreset (5);
+        roundTrip ("built-in", 0.0f);
+        juce::Random random (3);
+        for (int i = 0; i < 6; ++i)
+            processor.loadSurprise (random);
+        const auto rollCode = roundTrip ("roll", 0.0f);
+        processor.mixWith (random, processor.snapshotOfFactoryPreset (40));
+        roundTrip ("mix", 0.0f);
+
+        // A drawing: a smooth one comes back almost exactly; a square (with harmonics past the 128 a code keeps) closely.
+        std::vector<Wavetable::Frame> frames (2, Wavetable::Frame ((size_t) Wavetable::tableSize));
+        for (int i = 0; i < Wavetable::tableSize; ++i)
+        {
+            const float p = juce::MathConstants<float>::twoPi * (float) i / (float) Wavetable::tableSize;
+            frames[0][(size_t) i] = 0.7f * std::sin (p) + 0.2f * std::sin (3.0f * p + 0.4f) + 0.1f * std::cos (17.0f * p);
+            frames[1][(size_t) i] = i < Wavetable::tableSize / 2 ? 0.8f : -0.8f;
+        }
+        frames[1] = frames[0];
+        processor.setDrawnTable (frames, "Shared drawing");
+        roundTrip ("drawing", 1.0e-3f);
+        frames[1].assign ((size_t) Wavetable::tableSize, 0.0f);
+        for (int i = 0; i < Wavetable::tableSize; ++i)
+            frames[1][(size_t) i] = i < Wavetable::tableSize / 2 ? 0.8f : -0.8f;
+        processor.setDrawnTable (frames, "Square drawing");
+        roundTrip ("square drawing", 0.05f);
+        std::cout << "      code lengths: " << lengths << std::endl;
+        check (allBack, "a share code brings back the exact sound (built-in, roll, mix or drawing) in another LAPiZ");
+        check (rollCode.length() < 260, "a roll's share code is short (" + juce::String (rollCode.length()) + " characters)");
+
+        // Codes in a message still read; damaged or cut-short ones are refused and change nothing.
+        LapizAudioProcessor other;
+        check (other.loadShareCode ("Try this one: " + rollCode + " (it's great)"), "a code reads with other words around it");
+        const auto nameBefore = other.getPresetName();
+        juce::String flipped = rollCode;
+        const int at = flipped.length() - 12;
+        flipped = flipped.substring (0, at) + (flipped[at] == 'A' ? "B" : "A") + flipped.substring (at + 1);
+        bool refused = ! other.loadShareCode ("hello") && ! other.loadShareCode (ShareCode::prefix)
+                    && ! other.loadShareCode (juce::String (ShareCode::prefix) + "not-a-real-code")
+                    && ! other.loadShareCode (rollCode.dropLastCharacters (10)) && ! other.loadShareCode (flipped);
+        check (refused && other.getPresetName() == nameBefore, "damaged, cut-short and made-up codes are refused and change nothing");
     }
 
     // ---- Favorites and window size (saved settings) ----

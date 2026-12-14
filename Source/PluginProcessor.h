@@ -7,6 +7,7 @@
 #include "LapizVoice.h"
 #include "Wheels.h"
 #include "LapizSynth.h"
+#include "Snapshot.h"
 #include "Surprise.h"
 #include "Chords.h"
 #include "ChordPlayer.h"
@@ -22,6 +23,8 @@ struct TableChoice
     juce::String name;                         // shown in the wavetable picker
     std::vector<Wavetable::Frame> keyframes;   // for drawn: the waves you drew
     juce::uint32 editorTag = 0;                // for drawn: which Waves tab sent it (0 = loaded from a project)
+    juce::String recipe;                       // for drawn: a rolled or mixed wave's recipe (TableRecipes.h), so it saves small
+    bool made = false;                         // for drawn: made by LAPiZ (a rolled or mixed wave), not drawn by you
 };
 
 // The "processor" is the plugin itself: it receives MIDI notes and produces audio.
@@ -99,6 +102,30 @@ public:
     // Saves the roll that's playing into your presets folder under its own name (adding a number if that's
     // taken), so it can be starred. Returns the file, or an empty one if it couldn't be written.
     juce::File keepRoll();
+    juce::String getRollName (int index) const;      // index from 0 (the oldest roll)
+
+    // Mixing two sounds (Mix.h): the sound playing and another make a new sound between them, which joins your
+    // rolls. Mix again makes another mix of the same two; Vary changes the sound playing a little.
+    void mixWith (juce::Random& random, const Snapshot& other);
+    void mixWith (const Snapshot& other) { mixWith (surpriseRandom, other); }
+    bool canMixAgain() const { return lastMix != nullptr; }
+    juce::String getMixNames() const;                // "Warm Pad and Glass Keys", for the menu
+    void mixAgain (juce::Random& random);
+    void mixAgain() { mixAgain (surpriseRandom); }
+    void varySound (juce::Random& random);
+    void varySound() { varySound (surpriseRandom); }
+
+    // Sounds held apart from the plugin, to mix with or share (Snapshot.h).
+    Snapshot snapshot() const;                       // the sound playing
+    Snapshot snapshotOfFactoryPreset (int index) const;
+    bool snapshotOfFile (const juce::File& file, Snapshot& result) const; // false if the file couldn't be read
+    Snapshot snapshotOfRoll (int index) const;
+    std::map<juce::String, float> defaults() const;  // every control's default, 0 to 1
+
+    // Share codes (ShareCode.h): the whole sound as a line of text to paste anywhere. Loading one makes it a
+    // new sound among your rolls. false if the text holds no code LAPiZ can read.
+    juce::String getShareCode() const;
+    bool loadShareCode (const juce::String& text);
     bool loadPresetFile (const juce::File& file);    // false if the file couldn't be read
     bool savePresetFile (const juce::File& file);    // false if the file couldn't be written
 
@@ -148,7 +175,14 @@ private:
     void applyLowCut (juce::AudioBuffer<float>& buffer);
 
     void installTable (std::shared_ptr<const Wavetable> newTable, TableChoice newChoice);
-    void applySound (const juce::String& name, int factoryTable, const std::vector<std::pair<juce::String, float>>& settings);
+    bool selectRecipe (const juce::String& recipe);  // a built-in table, rolled wave or mixed wave; false if unknown
+    void selectMadeTable (std::vector<Wavetable::Frame> frames, const juce::String& name);
+    void applySnapshot (const Snapshot& sound);      // as a new sound among your rolls
+    void addRoll (const juce::String& name);
+    Snapshot snapshotOfState (const juce::XmlElement& state, const juce::String& name) const;
+    std::vector<float> fingerprint (const Surprise::Sound& sound) const;
+    void applySound (const juce::String& name, int factoryTable, const std::vector<std::pair<juce::String, float>>& settings,
+                     const juce::String& recipe = {});
     std::unique_ptr<juce::XmlElement> createStateXml();
     bool applyStateXml (const juce::XmlElement& xml);
     void applyTableTree (const juce::ValueTree& tableTree);
@@ -187,6 +221,8 @@ private:
     void rememberRollChanges(); // before leaving a roll: keeps your changes to it
     int rollLocks = 0;
     void goToRoll (int index);
+    std::vector<std::vector<float>> recentRolls;     // the last rolls' fingerprints, so a new roll can stay away from them
+    std::unique_ptr<std::pair<Snapshot, Snapshot>> lastMix;
 
     std::vector<Chords::Progression> chordHistory;
     int chordPosition = -1;

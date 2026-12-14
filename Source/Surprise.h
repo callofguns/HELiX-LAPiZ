@@ -47,7 +47,145 @@ namespace Surprise
         juce::String name;   // e.g. "Velvet Bloom"
         int table = 0;       // index into FactoryTables::list
         std::vector<std::pair<juce::String, float>> settings; // parameter id, real value
+        juce::uint32 growSeed = 0; // not 0: the sound plays a rolled wave of its own (TableRecipes::grow), not `table`
     };
+
+    // Words for the names, in the spirit of the built-in ones.
+    inline juce::String adjective (juce::Random& random)
+    {
+        static const char* const adjectives[] { "Velvet", "Crystal", "Silver", "Moonlit", "Hazy", "Golden", "Drifting",
+                                                "Glass", "Starlit", "Quiet", "Lunar", "Amber", "Misty", "Twilight", "Feather",
+                                                "Dreamy", "Gentle", "Hidden", "Sleepy", "Shimmering", "Neon", "Cedar", "Ocean",
+                                                "Frozen", "Midnight", "Copper", "Paper", "Wild", "Distant", "Silk", "Rusty",
+                                                "Electric", "Sunken", "Faded", "Violet", "Cobalt", "Ember", "Hollow", "Cloudy", "Coral",
+                                                "Saffron", "Indigo", "Porcelain", "Woven", "Opal", "Marble", "Restless",
+                                                "Tidal", "Prism", "Dusty", "Lucid", "Smoky", "Honey", "Arctic", "Velour", "Solar",
+                                                "Orbit", "Kinetic", "Analog", "Tangled", "Gilded", "Pastel", "Slate", "Crimson" };
+        return adjectives[random.nextInt ((int) std::size (adjectives))];
+    }
+
+    // A built-in preset's name, which a new sound must never take (LAPiZ would mistake it for that preset).
+    inline bool isTaken (const juce::String& name)
+    {
+        for (auto& preset : FactoryPresets::list())
+            if (name == preset.name)
+                return true;
+        return false;
+    }
+
+    // A name in the spirit of the built-in ones, for a sound of this kind: "Velvet Bloom", "Copper Rain".
+    inline juce::String nameFor (juce::Random& random, Kind kind)
+    {
+        static const char* const padNouns[]     { "Bloom", "Cloud", "Tide", "Haze", "Glow", "Horizon", "Aurora", "Garden",
+                                                  "Sky", "Choir", "Meadow", "Veil", "Dawn" };
+        static const char* const pluckNouns[]   { "Drops", "Sparks", "Steps", "Ripple", "Fireflies", "Pebbles", "Dew",
+                                                  "Harp", "Strings", "Koto", "Rain" };
+        static const char* const keysNouns[]    { "Keys", "Tines", "Organ", "Piano", "Lullaby", "Rhodes", "Celeste" };
+        static const char* const bellNouns[]    { "Bells", "Chimes", "Bowl", "Lantern", "Gamelan", "Glockenspiel" };
+        static const char* const leadNouns[]    { "Song", "Whistle", "Flute", "Voice", "Comet", "Siren", "Lead" };
+        static const char* const bassNouns[]    { "Bass", "Rumble", "Reese", "Sub", "Growl", "Thump", "Low End" };
+        static const char* const arpNouns[]     { "Arp", "Run", "Cascade", "Sequence", "Clockwork", "Steps", "Spiral" };
+        static const char* const textureNouns[] { "Drift", "Static", "Atmosphere", "Nebula", "Dust", "Echoes", "Waves", "Drone" };
+
+        auto from = [&random] (const auto& words) { return juce::String (words[random.nextInt ((int) std::size (words))]); };
+        auto nounFor = [&] () -> juce::String
+        {
+            switch (kind)
+            {
+                case Kind::pad:   return from (padNouns);
+                case Kind::pluck: return from (pluckNouns);
+                case Kind::keys:  return from (keysNouns);
+                case Kind::bell:  return from (bellNouns);
+                case Kind::lead:  return from (leadNouns);
+                case Kind::bass:  return from (bassNouns);
+                case Kind::arp:   return from (arpNouns);
+                default:          return from (textureNouns);
+            }
+        };
+        const juce::String noun = nounFor();
+        juce::String name = adjective (random) + " " + noun;
+
+        // Never reuse a built-in preset's name (like "Velvet Glow"), or LAPiZ would mistake it for that preset.
+        for (int attempt = 0; attempt < 20 && isTaken (name); ++attempt)
+            name = adjective (random) + " " + noun;
+        return name;
+    }
+
+    // About where the built-in presets on each wavetable set their level, a little lower to be safe (the
+    // brighter, denser tables play louder). Rolled waves are all made about as loud as a saw.
+    inline float tableLevel (int table)
+    {
+        using namespace FactoryPresets;
+        switch (table)
+        {
+            case wavefold: case fmMetal: return 0.42f;
+            case pulseWidth:             return 0.52f;
+            default:                     return 0.6f;
+        }
+    }
+    inline constexpr float rolledWaveLevel = 0.5f;
+
+    // A built-in preset, changed all over into a new sound: its times and tones moved (each by its own amount),
+    // the switches and choices that make its character kept. `table`: a table the Wave lock keeps, -2 for the
+    // rolled wave `growSeed`, or -1 for the preset's own.
+    inline Sound mutate (juce::Random& random, const FactoryPresets::Preset& preset, Kind kind, int table, juce::uint32 growSeed)
+    {
+        auto between = [&random] (float low, float high) { return low + random.nextFloat() * (high - low); };
+        Sound sound;
+        sound.table = preset.table;
+        float levelScale = 1.0f;
+        if (table == -2)
+        {
+            sound.growSeed = growSeed;
+            levelScale = rolledWaveLevel / tableLevel (preset.table);
+        }
+        else if (table >= 0)
+        {
+            sound.table = table;
+            levelScale = tableLevel (table) / tableLevel (preset.table);
+        }
+
+        static const juce::StringArray times { "attack", "decay", "release", "fenvAttack", "fenvDecay", "fenvRelease", "glide",
+                                               "lfoRate", "chorusRate" };
+        static const juce::StringArray tones { "position", "sustain", "analog", "sub", "unisonDetune", "unisonWidth", "fenvSustain",
+                                               "fenvAmount", "lfoAmount", "distTone", "chorusDepth", "chorusMix", "delayFeedback",
+                                               "delayMix", "reverbSize", "reverbDamping", "reverbMix", "tapeWarmth", "tapeWobble" };
+        const bool slow = kind == Kind::pad || kind == Kind::texture;
+        bool hasVolume = false, hasAttack = false;
+        for (auto& [id, presetValue] : preset.settings)
+        {
+            const juce::String name (id);
+            float value = presetValue;
+            if (times.contains (name) && value > 0.0f)
+                value *= std::exp2 (between (-0.6f, 0.6f));
+            else if (name == "cutoff" || name == "lowCut")
+                value = std::min (value * std::exp2 (between (-0.5f, 0.5f)), 16000.0f);
+            else if (name == "resonance")
+                value = juce::jlimit (0.0f, 0.95f, value + between (-0.12f, 0.06f)); // a little less ring is safe, more isn't
+            else if (name == "lfoAmount" && value < 0.03f)
+                value *= between (0.6f, 1.4f); // vibrato stays a vibrato
+            else if (tones.contains (name))
+                value = juce::jlimit (name == "fenvAmount" ? -1.0f : 0.0f, 1.0f, value + between (-0.12f, 0.12f));
+            else if (name == "volume")
+            {
+                value *= 0.92f * levelScale;
+                hasVolume = true;
+            }
+            // The same kind of start as a roll of this kind.
+            if (name == "attack")
+            {
+                value = slow ? std::max (value, 0.4f) : std::min (value, 0.05f);
+                hasAttack = true;
+            }
+            sound.settings.emplace_back (name, value);
+        }
+        if (! hasVolume)
+            sound.settings.emplace_back ("volume", 0.7f * 0.92f * levelScale);
+        if (slow && ! hasAttack)
+            sound.settings.emplace_back ("attack", between (0.4f, 1.0f));
+        sound.name = nameFor (random, kind);
+        return sound;
+    }
 
     // lockedTable: the wavetable the Wave lock keeps (a built-in table's index, or customTable), or -1 to pick one.
     inline Sound make (juce::Random& random, Kind wanted = Kind::anything, int lockedTable = -1)
@@ -68,7 +206,12 @@ namespace Surprise
         };
 
         Sound sound;
-        auto set = [&sound] (const char* id, float value) { sound.settings.emplace_back (id, value); };
+        auto set = [&sound] (const char* id, float value)
+        {
+            for (auto& [existing, v] : sound.settings)
+                if (existing == id) { v = value; return; }
+            sound.settings.emplace_back (id, value);
+        };
 
         enum { pad = (int) Kind::pad, pluck, keys, bell, lead, bass, arp, texture };
         const float roll = random.nextFloat(); // drawn even when the kind is chosen, so a seed always makes the same "anything" sound
@@ -91,6 +234,28 @@ namespace Surprise
         }
         if (lockedTable >= 0)
             sound.table = lockedTable; // the level below then suits the table you kept
+
+        // A rolled wave: often, the sound gets a wavetable of its own, grown just for it, that no other sound has.
+        const float growChance = kind == texture ? 0.5f : kind == bell ? 0.4f : kind == bass ? 0.2f : 0.33f;
+        const bool grown = chance (growChance); // drawn even with the Wave locked, so a seed's other choices stay the same
+        const auto growSeed = (juce::uint32) random.nextInt() | 1u;
+        if (grown && lockedTable < 0)
+            sound.growSeed = growSeed;
+
+        // Now and then, a built-in preset of this kind, changed all over: its hand-made character, as a new sound.
+        if (chance (0.22f))
+        {
+            static const char* const categories[] { "", "Pad", "Pluck", "Keys", "Bell", "Lead", "Bass", "Arp", "Texture" };
+            std::vector<const Preset*> candidates;
+            for (auto& preset : list())
+                if (juce::String (preset.category) == categories[kind])
+                    candidates.push_back (&preset);
+            if (! candidates.empty())
+            {
+                const auto& preset = *candidates[(size_t) random.nextInt ((int) candidates.size())];
+                return mutate (random, preset, (Kind) kind, lockedTable >= 0 ? lockedTable : grown ? -2 : -1, growSeed);
+            }
+        }
 
         // On Basic Shapes, basses sit on the saw or square, the shapes with the most weight.
         if (kind == bass && sound.table == basicShapes)
@@ -206,6 +371,23 @@ namespace Surprise
             }
         }
 
+        // Sometimes a band-pass instead: only a band of the sound comes through, hollow and vocal, like an old radio.
+        const bool bandPassed = ! ladderCircuit && (kind == texture || kind == bell || kind == pad || kind == keys)
+                             && chance (kind == texture || kind == bell ? 0.18f : 0.1f);
+        if (bandPassed)
+        {
+            set ("filterType", bandPass);
+            set ("resonance", between (0.15f, 0.4f));
+            const float cutoff = logBetween (500.0f, 1800.0f), brightest = between (0.5f, 0.9f);
+            for (auto& [id, value] : sound.settings)
+            {
+                if (id == "cutoff")
+                    value = cutoff;
+                if (id == "position" && sound.table != basicShapes)
+                    value = std::max (value, brightest); // a band of a nearly pure wave would be almost nothing
+            }
+        }
+
         if (voices > 1)
         {
             set ("unisonVoices", (float) voices);
@@ -215,17 +397,26 @@ namespace Surprise
         }
 
         // Movement: what the LFO moves, and how.
-        if (kind == lead)
+        if ((kind == arp || kind == pluck || kind == pad || kind == texture) && chance (kind == arp ? 0.2f : 0.1f))
+        {
+            // A rhythmic gate: the level chops in time with the song, restarting with each note.
+            set ("lfoTarget", toVolume); set ("lfoShape", pickFloat ({ lfoSquare, lfoSquare, lfoSawDown, lfoTriangle }));
+            set ("lfoAmount", between (0.5f, 0.85f)); set ("lfoDivision", pickFloat ({ div1_8, div1_16, div1_16, div1_8D }));
+            set ("lfoRetrigger", 1.0f);
+        }
+        else if (kind == lead)
         {
             set ("lfoTarget", toPitch); set ("lfoAmount", between (0.004f, 0.012f)); // a gentle vibrato
             set ("lfoSync", 0.0f); set ("lfoRate", between (4.5f, 6.0f));
         }
         else if (slow || (kind == keys && chance (0.3f)))
         {
-            const float target = kind == keys ? toVolume : pickFloat ({ toWaveShape, toWaveShape, toBrightness });
+            const float target = kind == keys ? toVolume : pickFloat ({ toWaveShape, toWaveShape, toBrightness, toPitch });
             set ("lfoTarget", target);
             set ("lfoShape", pickFloat ({ lfoSine, lfoSine, lfoTriangle, lfoRandom }));
-            set ("lfoAmount", target == toBrightness ? between (0.05f, 0.15f) : target == toVolume ? between (0.08f, 0.15f) : between (0.1f, 0.4f));
+            set ("lfoAmount", target == toBrightness ? between (0.05f, 0.15f) : target == toVolume ? between (0.08f, 0.15f)
+                            : target == toPitch ? between (0.002f, 0.005f) // a slow, seasick drift in pitch, like a warped record
+                            : between (0.1f, 0.4f));
             set ("lfoSync", 0.0f);
             set ("lfoRate", target == toVolume ? between (4.0f, 6.5f) : logBetween (0.05f, 0.4f)); // a tremolo, or a slow drift
         }
@@ -239,6 +430,8 @@ namespace Surprise
         {
             set ("lfoTarget", toWaveShape); set ("lfoAmount", between (0.1f, 0.3f));
             set ("lfoSync", 0.0f); set ("lfoRate", logBetween (0.1f, 0.8f));
+            if (chance (0.5f))
+                set ("lfoRetrigger", 1.0f); // every note sweeps the same way
         }
 
         // Effects: mostly space and shimmer, some warmth and grit now and then.
@@ -262,6 +455,7 @@ namespace Surprise
         if (chance (kind == bass ? 0.5f : 0.1f))
         {
             set ("distOn", 1.0f); set ("distDrive", between (0.15f, 0.4f)); set ("distMix", between (0.3f, 0.6f));
+            set ("distTone", between (0.35f, 0.85f));
             if (chance (0.45f))
                 set ("distCircuit", (float) 1); // Overdrive (Effects.h): the lows stay clean under it
         }
@@ -278,14 +472,7 @@ namespace Surprise
 
         // Volume: about where the built-in presets on this wavetable sit, a little lower to be safe.
         // (The tests play hundreds of these and check none is too loud or too quiet.)
-        float volume = 0.6f;
-        switch (sound.table)
-        {
-            case wavefold: case fmMetal: volume = 0.42f; break;
-            case pulseWidth:             volume = 0.52f; break;
-            case bitcrush:               volume = 0.6f;  break;
-            default:                     volume = 0.6f;  break;
-        }
+        float volume = sound.growSeed != 0 ? rolledWaveLevel : tableLevel (sound.table);
         if (kind == pad)
             volume *= 0.7f; // many copies plus chorus stack up (and Analog makes every note a little different), so they need more room
         if (kind == texture)
@@ -298,55 +485,13 @@ namespace Surprise
             volume *= 0.9f;  // the same for a lead's start, with copies and an echo
         if (ladderCircuit && slow)
             volume *= 1.2f; // the Ladder's saturation rounds off a stack of copies, so it needs a little more level
+        if (bandPassed)
+            volume *= 1.7f; // a band-pass lets only part of the sound through
         if (kind == bass)
             volume = 1.0f;  // basses are filtered dark, so they need more level to sit with the rest
         set ("volume", volume);
 
-        // A name in the spirit of the built-in ones.
-        static const char* const adjectives[] { "Velvet", "Crystal", "Silver", "Moonlit", "Hazy", "Golden", "Drifting",
-                                                "Glass", "Starlit", "Quiet", "Lunar", "Amber", "Misty", "Twilight", "Feather",
-                                                "Dreamy", "Gentle", "Hidden", "Sleepy", "Shimmering", "Neon", "Cedar", "Ocean",
-                                                "Frozen", "Midnight", "Copper", "Paper", "Wild", "Distant", "Silk", "Rusty",
-                                                "Electric", "Sunken", "Faded", "Violet", "Cobalt", "Ember", "Hollow", "Cloudy", "Coral" };
-        static const char* const padNouns[]     { "Bloom", "Cloud", "Tide", "Haze", "Glow", "Horizon", "Aurora", "Garden",
-                                                  "Sky", "Choir", "Meadow", "Veil", "Dawn" };
-        static const char* const pluckNouns[]   { "Drops", "Sparks", "Steps", "Ripple", "Fireflies", "Pebbles", "Dew",
-                                                  "Harp", "Strings", "Koto", "Rain" };
-        static const char* const keysNouns[]    { "Keys", "Tines", "Organ", "Piano", "Lullaby", "Rhodes", "Celeste" };
-        static const char* const bellNouns[]    { "Bells", "Chimes", "Bowl", "Lantern", "Gamelan", "Glockenspiel" };
-        static const char* const leadNouns[]    { "Song", "Whistle", "Flute", "Voice", "Comet", "Siren", "Lead" };
-        static const char* const bassNouns[]    { "Bass", "Rumble", "Reese", "Sub", "Growl", "Thump", "Low End" };
-        static const char* const arpNouns[]     { "Arp", "Run", "Cascade", "Sequence", "Clockwork", "Steps", "Spiral" };
-        static const char* const textureNouns[] { "Drift", "Static", "Atmosphere", "Nebula", "Dust", "Echoes", "Waves", "Drone" };
-
-        auto from = [&random] (const auto& words) { return juce::String (words[random.nextInt ((int) std::size (words))]); };
-        auto nounFor = [&] () -> juce::String
-        {
-            switch (kind)
-            {
-                case pad:   return from (padNouns);
-                case pluck: return from (pluckNouns);
-                case keys:  return from (keysNouns);
-                case bell:  return from (bellNouns);
-                case lead:  return from (leadNouns);
-                case bass:  return from (bassNouns);
-                case arp:   return from (arpNouns);
-                default:    return from (textureNouns);
-            }
-        };
-        const juce::String noun = nounFor();
-        sound.name = from (adjectives) + " " + noun;
-
-        // Never reuse a built-in preset's name (like "Velvet Glow"), or LAPiZ would mistake it for that preset.
-        for (int attempt = 0; attempt < 20; ++attempt)
-        {
-            bool taken = false;
-            for (auto& preset : list())
-                taken = taken || sound.name == preset.name;
-            if (! taken)
-                break;
-            sound.name = from (adjectives) + " " + noun;
-        }
+        sound.name = nameFor (random, (Kind) kind);
         return sound;
     }
 }

@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "Surprise.h"
+#include "Mix.h"
+#include "ShareCode.h"
+#include "TableRecipes.h"
 #include "PluginEditor.h"
 #include "FactoryPresets.h"
 #include "FactoryTables.h"
@@ -413,6 +416,40 @@ void LapizAudioProcessor::renameDrawnTable (const juce::String& name)
     sendChangeMessage();
 }
 
+bool LapizAudioProcessor::selectRecipe (const juce::String& recipe)
+{
+    if (recipe.startsWith ("factory:") && TableRecipes::isSimple (recipe))
+    {
+        selectFactoryTable (recipe.fromFirstOccurrenceOf (":", false, false).getIntValue());
+        return true;
+    }
+    auto frames = TableRecipes::frames (recipe);
+    if (frames.empty())
+        return false;
+    auto newTable = std::make_shared<const Wavetable> (frames);
+    TableChoice choice;
+    choice.kind = TableChoice::Kind::drawn;
+    choice.name = TableRecipes::name (recipe);
+    choice.keyframes = std::move (frames);
+    choice.recipe = recipe;
+    choice.made = true;
+    installTable (std::move (newTable), std::move (choice));
+    return true;
+}
+
+void LapizAudioProcessor::selectMadeTable (std::vector<Wavetable::Frame> frames, const juce::String& name)
+{
+    if (frames.empty())
+        return;
+    auto newTable = std::make_shared<const Wavetable> (frames);
+    TableChoice choice;
+    choice.kind = TableChoice::Kind::drawn;
+    choice.name = name;
+    choice.keyframes = std::move (frames);
+    choice.made = true;
+    installTable (std::move (newTable), std::move (choice));
+}
+
 TableChoice LapizAudioProcessor::getLastDrawing() const
 {
     const juce::ScopedLock lock (tableLock);
@@ -428,8 +465,8 @@ void LapizAudioProcessor::installTable (std::shared_ptr<const Wavetable> newTabl
 
         table = std::move (newTable);
         tableChoice = std::move (newChoice);
-        if (tableChoice.kind == TableChoice::Kind::drawn)
-            lastDrawing = tableChoice;
+        if (tableChoice.kind == TableChoice::Kind::drawn && ! tableChoice.made)
+            lastDrawing = tableChoice; // (a rolled or mixed wave isn't one of your drawings)
         audioTable.store (table.get());
     }
     sendChangeMessage();
@@ -587,7 +624,12 @@ std::unique_ptr<juce::XmlElement> LapizAudioProcessor::createStateXml()
 
         case TableChoice::Kind::drawn:
             tableTree.setProperty ("kind", "drawn", nullptr);
-            storeFrames ((int) choice.keyframes.size(), [&choice] (int f) { return choice.keyframes[(size_t) f].data(); });
+            if (choice.made)
+                tableTree.setProperty ("made", true, nullptr);
+            if (choice.recipe.isNotEmpty())
+                tableTree.setProperty ("recipe", choice.recipe, nullptr); // rebuilt from this, so the waves needn't be stored
+            else
+                storeFrames ((int) choice.keyframes.size(), [&choice] (int f) { return choice.keyframes[(size_t) f].data(); });
             break;
     }
     state.appendChild (tableTree, nullptr);
@@ -620,6 +662,23 @@ bool LapizAudioProcessor::applyStateXml (const juce::XmlElement& xml)
     return true;
 }
 
+// A project's or preset's stored waves, or none if they are missing or damaged.
+static std::vector<Wavetable::Frame> framesFromTree (const juce::ValueTree& tableTree)
+{
+    std::vector<Wavetable::Frame> frames;
+    juce::MemoryBlock samples;
+    const int numFrames = juce::jlimit (0, Wavetable::maxFrames, (int) tableTree["frames"]);
+    if (samples.fromBase64Encoding (tableTree["data"].toString())
+        && numFrames > 0 && samples.getSize() == (size_t) numFrames * Wavetable::tableSize * sizeof (float))
+    {
+        frames.resize ((size_t) numFrames);
+        auto* source = static_cast<const float*> (samples.getData());
+        for (int f = 0; f < numFrames; ++f)
+            frames[(size_t) f].assign (source + f * Wavetable::tableSize, source + (f + 1) * Wavetable::tableSize);
+    }
+    return frames;
+}
+
 void LapizAudioProcessor::applyTableTree (const juce::ValueTree& tableTree)
 {
 
@@ -629,30 +688,20 @@ void LapizAudioProcessor::applyTableTree (const juce::ValueTree& tableTree)
         return;
     }
 
-    // The stored waves, or none if they are missing or damaged.
-    auto storedFrames = [&tableTree]
-    {
-        std::vector<Wavetable::Frame> frames;
-        juce::MemoryBlock samples;
-        const int numFrames = juce::jlimit (0, Wavetable::maxFrames, (int) tableTree["frames"]);
-        if (samples.fromBase64Encoding (tableTree["data"].toString())
-            && numFrames > 0 && samples.getSize() == (size_t) numFrames * Wavetable::tableSize * sizeof (float))
-        {
-            frames.resize ((size_t) numFrames);
-            auto* source = static_cast<const float*> (samples.getData());
-            for (int f = 0; f < numFrames; ++f)
-                frames[(size_t) f].assign (source + f * Wavetable::tableSize, source + (f + 1) * Wavetable::tableSize);
-        }
-        return frames;
-    };
+    auto storedFrames = [&tableTree] { return framesFromTree (tableTree); };
 
     const auto kind = tableTree["kind"].toString();
     if (kind == "drawn")
     {
+        if (tableTree.hasProperty ("recipe") && selectRecipe (tableTree["recipe"].toString()))
+            return;
         auto frames = storedFrames();
         if (! frames.empty())
         {
-            setDrawnTable (std::move (frames), tableTree["name"].toString());
+            if ((bool) tableTree["made"])
+                selectMadeTable (std::move (frames), tableTree["name"].toString());
+            else
+                setDrawnTable (std::move (frames), tableTree["name"].toString());
             return;
         }
     }
@@ -732,7 +781,34 @@ void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kin
         const auto choice = getTableChoice();
         lockedTable = choice.kind == TableChoice::Kind::factory ? choice.factoryIndex : Surprise::customTable;
     }
-    auto sound = Surprise::make (random, kind, lockedTable);
+    // Never the same sound twice in a row: the die makes a few candidates and keeps the one least like your last
+    // rolls (its kind, wavetable, envelope, filter, movement and effects all count). The first roll just takes the first.
+    Surprise::Sound sound;
+    std::vector<float> chosenPrint;
+    float farthest = -1.0f;
+    for (int candidate = 0; candidate < (recentRolls.empty() ? 1 : 6); ++candidate)
+    {
+        auto option = Surprise::make (random, kind, lockedTable);
+        auto print = fingerprint (option);
+        float nearest = std::numeric_limits<float>::max();
+        for (auto& recent : recentRolls)
+        {
+            float distance = print.back() == recent.back() ? 0.0f : 3.0f; // a different wavetable counts for the most
+            for (size_t i = 0; i + 1 < print.size(); ++i)
+                distance += std::abs (print[i] - recent[i]);
+            nearest = std::min (nearest, distance);
+        }
+        if (nearest > farthest)
+        {
+            farthest = nearest;
+            sound = std::move (option);
+            chosenPrint = std::move (print);
+        }
+    }
+    recentRolls.push_back (std::move (chosenPrint));
+    if (recentRolls.size() > 12)
+        recentRolls.erase (recentRolls.begin());
+
     for (int lock = 0; lock < Surprise::numLocks; ++lock)
     {
         if ((rollLocks & (1 << lock)) == 0)
@@ -752,14 +828,43 @@ void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kin
             for (auto& [id, level] : sound.settings)
                 if (id == "volume")
                     level = juce::jmin (level, volume->convertFrom0to1 (volume->getValue()));
-    applySound (sound.name, keepWave ? -1 : sound.table, sound.settings);
+    applySound (sound.name, keepWave ? -1 : sound.table, sound.settings,
+                keepWave || sound.growSeed == 0 ? juce::String() : "grow:" + juce::String ((juce::int64) sound.growSeed));
+    addRoll (sound.name);
+}
 
-    // A new roll goes on the end of the list, so going back never loses one.
-    rolls.push_back ({ sound.name, createStateXml() });
+// A new sound (a roll, a mix, a variation or a shared code) goes on the end of the rolls, so going back never loses one.
+void LapizAudioProcessor::addRoll (const juce::String& name)
+{
+    rolls.push_back ({ name, createStateXml() });
     if ((int) rolls.size() > maxRolls)
         rolls.erase (rolls.begin());
     rollPosition = (int) rolls.size() - 1;
     sendChangeMessage(); // the history buttons follow
+}
+
+// What a roll is like, as numbers the die compares (each weighted by how much it changes the sound), and its
+// wavetable last.
+std::vector<float> LapizAudioProcessor::fingerprint (const Surprise::Sound& sound) const
+{
+    static const std::pair<const char*, float> features[] {
+        { "position", 0.5f }, { "attack", 1.0f }, { "decay", 0.5f }, { "sustain", 0.5f }, { "release", 0.7f },
+        { "filterType", 0.7f }, { "cutoff", 1.0f }, { "resonance", 0.5f }, { "circuit", 0.5f }, { "fenvAmount", 0.5f },
+        { "lfoTarget", 0.3f }, { "lfoAmount", 0.5f }, { "unisonVoices", 0.7f }, { "unisonDetune", 0.3f }, { "analog", 0.2f },
+        { "sub", 0.3f }, { "mono", 0.5f }, { "chorusOn", 0.4f }, { "delayOn", 0.5f }, { "reverbOn", 0.3f }, { "distOn", 0.5f },
+        { "tapeOn", 0.3f }, { "halfTimeOn", 0.5f }, { "lowCut", 0.3f } };
+    std::vector<float> print;
+    for (auto& [id, weight] : features)
+    {
+        auto* param = parameters.getParameter (id);
+        float value = param->getDefaultValue();
+        for (auto& [setting, real] : sound.settings)
+            if (setting == id)
+                value = param->convertTo0to1 (real);
+        print.push_back (value * weight);
+    }
+    print.push_back (sound.growSeed != 0 ? 100.0f + (float) (sound.growSeed % 100000) : (float) sound.table);
+    return print;
 }
 
 bool LapizAudioProcessor::isOnRoll() const
@@ -806,6 +911,189 @@ void LapizAudioProcessor::goToRoll (int index)
     applyStateXml (*roll.state); // the stored state has the roll's name and no file, so it counts as that roll again
 }
 
+juce::String LapizAudioProcessor::getRollName (int index) const
+{
+    return juce::isPositiveAndBelow (index, (int) rolls.size()) ? rolls[(size_t) index].name : juce::String();
+}
+
+//==============================================================================
+// Sounds held apart from the plugin: mixing and sharing
+
+std::map<juce::String, float> LapizAudioProcessor::defaults() const
+{
+    std::map<juce::String, float> values;
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+            values[ranged->getParameterID()] = ranged->getDefaultValue();
+    return values;
+}
+
+Snapshot LapizAudioProcessor::snapshot() const
+{
+    Snapshot sound;
+    sound.name = getPresetName();
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+            sound.values[ranged->getParameterID()] = ranged->getValue();
+
+    const auto choice = getTableChoice();
+    switch (choice.kind)
+    {
+        case TableChoice::Kind::factory:
+            sound.recipe = "factory:" + juce::String (choice.factoryIndex);
+            break;
+        case TableChoice::Kind::drawn:
+            if (choice.recipe.isNotEmpty())
+                sound.recipe = choice.recipe;
+            else
+                sound.frames = choice.keyframes;
+            break;
+        case TableChoice::Kind::file:
+            sound.frames = TableRecipes::framesOf (*getTable());
+            break;
+    }
+    if (sound.recipe.isEmpty())
+        sound.tableName = choice.name;
+    return sound;
+}
+
+Snapshot LapizAudioProcessor::snapshotOfFactoryPreset (int index) const
+{
+    const auto& presets = FactoryPresets::list();
+    const auto& preset = presets[(size_t) juce::jlimit (0, (int) presets.size() - 1, index)];
+    Snapshot sound;
+    sound.name = preset.name;
+    sound.values = defaults();
+    for (auto& [id, value] : preset.settings)
+        if (auto* param = parameters.getParameter (id))
+            sound.values[id] = param->convertTo0to1 (value);
+    sound.recipe = "factory:" + juce::String (preset.table);
+    return sound;
+}
+
+Snapshot LapizAudioProcessor::snapshotOfState (const juce::XmlElement& xml, const juce::String& name) const
+{
+    Snapshot sound;
+    sound.name = name;
+    sound.values = defaults();
+    const auto state = juce::ValueTree::fromXml (xml);
+    for (const auto& child : state)
+        if (child.hasType ("PARAM"))
+            if (auto* param = parameters.getParameter (child["id"].toString()))
+                sound.values[child["id"].toString()] = param->convertTo0to1 ((float) child["value"]);
+
+    const auto table = state.getChildWithName ("Wavetable");
+    const auto kind = table["kind"].toString();
+    if (kind == "drawn" && TableRecipes::isValid (table["recipe"].toString()))
+    {
+        sound.recipe = table["recipe"].toString();
+    }
+    else if (kind == "drawn" || kind == "file")
+    {
+        sound.frames = framesFromTree (table);
+        sound.tableName = table["name"].toString();
+    }
+    if (sound.recipe.isEmpty() && sound.frames.empty())
+        sound.recipe = "factory:" + juce::String (juce::jlimit (0, (int) FactoryTables::list.size() - 1, (int) table["index"]));
+    return sound;
+}
+
+bool LapizAudioProcessor::snapshotOfFile (const juce::File& file, Snapshot& result) const
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return false;
+    result = snapshotOfState (*xml, file.getFileNameWithoutExtension());
+    return true;
+}
+
+Snapshot LapizAudioProcessor::snapshotOfRoll (int index) const
+{
+    if (index == rollPosition && isOnRoll())
+        return snapshot(); // with the changes you've made to it
+    index = juce::jlimit (0, (int) rolls.size() - 1, index);
+    return snapshotOfState (*rolls[(size_t) index].state, rolls[(size_t) index].name);
+}
+
+void LapizAudioProcessor::applySnapshot (const Snapshot& given)
+{
+    // A new sound needs a name of its own, so it's never taken for the sound playing or an earlier roll
+    // (Mix again on the same two sounds could otherwise come up with the same name).
+    Snapshot sound = given;
+    auto taken = [this] (const juce::String& name)
+    {
+        if (name == getPresetName())
+            return true;
+        for (auto& roll : rolls)
+            if (roll.name == name)
+                return true;
+        return false;
+    };
+    const auto words = juce::StringArray::fromTokens (sound.name, " ", "");
+    const auto noun = words.size() > 1 ? words[words.size() - 1] : sound.name;
+    for (int attempt = 0; attempt < 40 && taken (sound.name); ++attempt)
+        sound.name = Surprise::adjective (surpriseRandom) + " " + noun;
+    for (int n = 2; taken (sound.name); ++n)
+        sound.name = given.name + " " + juce::String (n);
+
+    rememberRollChanges();
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
+            const auto found = sound.values.find (ranged->getParameterID());
+            ranged->setValueNotifyingHost (found != sound.values.end() ? found->second : ranged->getDefaultValue());
+        }
+    {
+        const juce::ScopedLock lock (tableLock);
+        presetName = sound.name;
+        presetFile = juce::File();
+    }
+    if (sound.recipe.isEmpty() || ! selectRecipe (sound.recipe))
+    {
+        if (! sound.frames.empty())
+            selectMadeTable (sound.frames, sound.tableName.isNotEmpty() ? sound.tableName : juce::String ("Shared wave"));
+        else
+            selectFactoryTable (0);
+    }
+    addRoll (sound.name);
+}
+
+void LapizAudioProcessor::mixWith (juce::Random& random, const Snapshot& other)
+{
+    lastMix = std::make_unique<std::pair<Snapshot, Snapshot>> (snapshot(), other);
+    mixAgain (random);
+}
+
+juce::String LapizAudioProcessor::getMixNames() const
+{
+    return lastMix != nullptr ? lastMix->first.name + " and " + lastMix->second.name : juce::String();
+}
+
+void LapizAudioProcessor::mixAgain (juce::Random& random)
+{
+    if (lastMix != nullptr)
+        applySnapshot (Mix::blend (random, lastMix->first, lastMix->second, defaults()));
+}
+
+void LapizAudioProcessor::varySound (juce::Random& random)
+{
+    applySnapshot (Mix::vary (random, snapshot(), defaults()));
+}
+
+juce::String LapizAudioProcessor::getShareCode() const
+{
+    return ShareCode::encode (snapshot(), defaults());
+}
+
+bool LapizAudioProcessor::loadShareCode (const juce::String& text)
+{
+    Snapshot sound;
+    if (! ShareCode::decode (text, defaults(), sound))
+        return false;
+    applySnapshot (sound);
+    return true;
+}
+
 juce::File LapizAudioProcessor::keepRoll()
 {
     if (! isOnRoll())
@@ -819,7 +1107,7 @@ juce::File LapizAudioProcessor::keepRoll()
 }
 
 void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable,
-                                      const std::vector<std::pair<juce::String, float>>& settings)
+                                      const std::vector<std::pair<juce::String, float>>& settings, const juce::String& recipe)
 {
     rememberRollChanges();
 
@@ -837,6 +1125,8 @@ void LapizAudioProcessor::applySound (const juce::String& name, int factoryTable
         presetName = name;
         presetFile = juce::File();
     }
+    if (recipe.isNotEmpty() && selectRecipe (recipe))
+        return; // (a rolled wave; this also tells the interface to refresh)
     if (factoryTable >= 0)
         selectFactoryTable (factoryTable); // also tells the interface to refresh
     else

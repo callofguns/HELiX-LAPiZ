@@ -60,12 +60,12 @@ private:
 
 // LAPiZ's icons, all drawn the same way: one outline stroke in the text color, on a small square
 // button with a rounded hairline border. Chevrons step through lists, the star marks a favorite
-// (filled when on), the die makes a surprise sound, the gear opens the settings and the padlock keeps parts of a
-// sound when you roll (closed when on).
+// (filled when on), the die makes a surprise sound, the gear opens the settings, the padlock keeps parts of a
+// sound when you roll (closed when on), two overlapping rings mix two sounds and the box with an arrow shares one.
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { previous, next, star, die, gear, lock };
+    enum class Icon { previous, next, star, die, gear, lock, mix, share };
 
     IconButton (const juce::String& name, Icon iconToDraw) : juce::Button (name), icon (iconToDraw)
     {
@@ -163,6 +163,46 @@ public:
                                        -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
                 shackle.lineTo (left + shackleWidth, closed ? body.getY() : top + shackleWidth * 0.9f);
                 g.strokePath (shackle, stroke);
+                break;
+            }
+
+            case Icon::mix:
+            {
+                // Two rings overlapping: two sounds, and the new one where they meet.
+                const float radius = size * 0.62f, apart = size * 0.42f;
+                const auto left = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c.translated (-apart, 0.0f));
+                const auto right = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c.translated (apart, 0.0f));
+                g.drawEllipse (left, 1.5f);
+                g.drawEllipse (right, 1.5f);
+                juce::Path overlap, rightDisc;
+                overlap.addEllipse (left);
+                rightDisc.addEllipse (right);
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (rightDisc);
+                g.setColour (ink.withMultipliedAlpha (0.45f));
+                g.fillPath (overlap);
+                break;
+            }
+
+            case Icon::share:
+            {
+                // A box open at the top, with an arrow rising out of it.
+                juce::Path box;
+                const float w = size * 0.8f, top = c.y - size * 0.15f, bottom = c.y + size * 0.95f;
+                box.startNewSubPath (c.x - w * 0.45f, top);
+                box.lineTo (c.x - w, top);
+                box.lineTo (c.x - w, bottom);
+                box.lineTo (c.x + w, bottom);
+                box.lineTo (c.x + w, top);
+                box.lineTo (c.x + w * 0.45f, top);
+                g.strokePath (box, stroke);
+                juce::Path arrow;
+                arrow.startNewSubPath (c.x, c.y + size * 0.35f);
+                arrow.lineTo (c.x, c.y - size * 1.05f);
+                arrow.startNewSubPath (c.x - size * 0.4f, c.y - size * 0.65f);
+                arrow.lineTo (c.x, c.y - size * 1.05f);
+                arrow.lineTo (c.x + size * 0.4f, c.y - size * 0.65f);
+                g.strokePath (arrow, stroke);
                 break;
             }
 

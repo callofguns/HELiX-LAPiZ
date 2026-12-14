@@ -6,22 +6,25 @@
 #include "Favorites.h"
 #include "Icons.h"
 #include "Settings.h"
+#include "ShareActions.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 #include "../Surprise.h"
 
 // The die, big, at the top of the Play page: LAPiZ's main idea is that every roll makes a brand-new sound.
-//   [<]  [ (die) Roll a new sound ]  [>]   [ Anything v ]  [lock]  [star]
+//   [<]  [ (die) Roll a new sound ]  [>]   [ Anything v ]  [lock]  [star]  [mix]  [share]
 // The arrows go back and forward through your rolls, the menu picks what kind of sound to roll, the padlock
-// picks parts of the sound to keep while the rest is rolled, and the star keeps the roll among your favorites in
-// one click (saving it into your presets first).
+// picks parts of the sound to keep while the rest is rolled, the star keeps the roll among your favorites in
+// one click (saving it into your presets first), the rings mix this sound with another (or vary it), and Share
+// copies the sound as a code or loads one.
 class RollBar : public juce::Component, private juce::ChangeListener
 {
 public:
     explicit RollBar (LapizAudioProcessor& p) : processor (p)
     {
         for (juce::Component* c : { (juce::Component*) &back, (juce::Component*) &roll, (juce::Component*) &forward,
-                                    (juce::Component*) &kind, (juce::Component*) &locks, (juce::Component*) &keep })
+                                    (juce::Component*) &kind, (juce::Component*) &locks, (juce::Component*) &keep,
+                                    (juce::Component*) &mix, (juce::Component*) &share })
             addAndMakeVisible (c);
         processor.setRollLocks (Settings::loadRollLocks());
         locks.onClick = [this] { showLocks(); };
@@ -30,6 +33,8 @@ public:
         back.onClick    = [this] { processor.backToRoll(); };
         forward.onClick = [this] { processor.forwardToRoll(); };
         kind.onClick    = [this] { showKinds(); };
+        mix.onClick     = [this] { showMix(); };
+        share.onClick   = [this] { showShare(); };
         keep.onClick    = [this]
         {
             if (Favorites::toggle (processor))
@@ -82,9 +87,11 @@ public:
     juce::Button& getKindButton()    { return kind; }
     juce::Button& getKeepButton()    { return keep; }
     juce::Button& getLockButton()    { return locks; }
+    juce::Button& getMixButton()     { return mix; }
+    juce::Button& getShareButton()   { return share; }
 
     // How wide the whole row is, and where the middle of the Roll button is, so the page can center it.
-    static constexpr int rowWidth = 34 + 6 + 210 + 6 + 34 + 14 + 112 + 6 + 34 + 6 + 34;
+    static constexpr int rowWidth = 34 + 6 + 210 + 6 + 34 + 14 + 112 + 6 + 34 + 6 + 34 + 6 + 34 + 6 + 34;
     static constexpr int rollCentre = 34 + 6 + 105;
 
     void resized() override
@@ -101,6 +108,10 @@ public:
         locks.setBounds (area.removeFromLeft (34));
         area.removeFromLeft (6);
         keep.setBounds (area.removeFromLeft (34));
+        area.removeFromLeft (6);
+        mix.setBounds (area.removeFromLeft (34));
+        area.removeFromLeft (6);
+        share.setBounds (area.removeFromLeft (34));
     }
 
 private:
@@ -153,6 +164,124 @@ private:
                             });
     }
 
+    // Mix: again with the same two sounds, a variation of this one, or this one with another (a favorite, one of
+    // your last rolls, a built-in sound or one of your presets).
+    void showMix()
+    {
+        juce::PopupMenu menu, recent, builtIn, mine;
+        enum { again = 1, vary = 2, favoriteBase = 1000, recentBase = 2000, builtInBase = 3000, mineBase = 10000 };
+
+        menu.addSectionHeader ("Mix");
+        menu.addItem (again, processor.canMixAgain() ? "Mix again: " + processor.getMixNames() : juce::String ("Mix again"),
+                      processor.canMixAgain());
+        menu.addItem (vary, "Vary this sound (small changes all over)");
+
+        menu.addSectionHeader ("Mix this sound with");
+        const auto favorites = Favorites::list();
+        const auto nowKey = Favorites::currentKey (processor);
+        for (size_t i = 0; i < favorites.size(); ++i)
+            menu.addItem (favoriteBase + (int) i, favorites[i].name, favorites[i].key != nowKey);
+        if (favorites.empty())
+            menu.addItem (-1, "Your favorites show here (star a sound)", false);
+
+        // Your last rolls, newest first.
+        const int count = processor.getRollCount();
+        const int now = processor.isOnRoll() ? processor.getRollNumber() - 1 : -1;
+        for (int i = count - 1, shown = 0; i >= 0 && shown < 20; --i)
+            if (i != now)
+            {
+                recent.addItem (recentBase + i, processor.getRollName (i));
+                ++shown;
+            }
+        menu.addSubMenu ("Your last rolls", recent, recent.getNumItems() > 0);
+
+        juce::String category;
+        juce::PopupMenu categoryMenu;
+        auto finishCategory = [&]
+        {
+            if (category.isNotEmpty() && categoryMenu.getNumItems() > 0)
+                builtIn.addSubMenu (category, categoryMenu);
+            categoryMenu = {};
+        };
+        const auto& presets = FactoryPresets::list();
+        for (int i = 0; i < (int) presets.size(); ++i)
+        {
+            if (juce::String (presets[(size_t) i].category).isEmpty())
+                continue; // Init: nothing to mix
+            if (category != presets[(size_t) i].category)
+            {
+                finishCategory();
+                category = presets[(size_t) i].category;
+            }
+            categoryMenu.addItem (builtInBase + i, presets[(size_t) i].name);
+        }
+        finishCategory();
+        menu.addSubMenu ("Built-in sounds", builtIn);
+
+        const auto files = LapizAudioProcessor::listUserPresets();
+        for (int i = 0; i < files.size(); ++i)
+            mine.addItem (mineBase + i, files[i].getFileNameWithoutExtension());
+        menu.addSubMenu ("My presets", mine, mine.getNumItems() > 0);
+
+        juce::Component::SafePointer<RollBar> safeThis (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&mix),
+                            [safeThis, favorites, files] (int result)
+                            {
+                                if (safeThis == nullptr || result <= 0)
+                                    return;
+                                auto& p = safeThis->processor;
+                                Snapshot other;
+                                if (result == again)
+                                {
+                                    p.mixAgain();
+                                    return;
+                                }
+                                if (result == vary)
+                                {
+                                    p.varySound();
+                                    return;
+                                }
+                                if (result >= mineBase)
+                                {
+                                    if (! p.snapshotOfFile (files[result - mineBase], other))
+                                    {
+                                        ShareActions::say (safeThis->mix, "LAPiZ couldn't read that preset.");
+                                        return;
+                                    }
+                                }
+                                else if (result >= builtInBase)
+                                    other = p.snapshotOfFactoryPreset (result - builtInBase);
+                                else if (result >= recentBase)
+                                    other = p.snapshotOfRoll (result - recentBase);
+                                else
+                                {
+                                    const auto& item = favorites[(size_t) (result - favoriteBase)];
+                                    if (item.factoryIndex >= 0)
+                                        other = p.snapshotOfFactoryPreset (item.factoryIndex);
+                                    else if (! p.snapshotOfFile (item.file, other))
+                                        return;
+                                }
+                                p.mixWith (other);
+                            });
+    }
+
+    void showShare()
+    {
+        juce::PopupMenu menu;
+        menu.addSectionHeader ("Share");
+        menu.addItem (1, "Copy sound code");
+        menu.addItem (2, "Paste sound code");
+        juce::Component::SafePointer<RollBar> safeThis (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&share),
+                            [safeThis] (int result)
+                            {
+                                if (safeThis == nullptr)
+                                    return;
+                                if (result == 1) ShareActions::copy (safeThis->processor, safeThis->share);
+                                if (result == 2) ShareActions::paste (safeThis->processor, safeThis->share);
+                            });
+    }
+
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
 
     LapizAudioProcessor& processor;
@@ -161,6 +290,8 @@ private:
     MenuButton kind { "Roll type" };
     IconButton locks { "Keep parts when rolling", IconButton::Icon::lock };
     IconButton keep { "Keep as a favorite", IconButton::Icon::star };
+    IconButton mix { "Mix sounds", IconButton::Icon::mix };
+    IconButton share { "Share this sound", IconButton::Icon::share };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RollBar)
 };
