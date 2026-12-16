@@ -5,7 +5,7 @@ LAPiZ makes a brand-new, musical sound from scratch, so there are endless preset
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
-- **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
+- **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets; click a sound and it plays a note, the low root of your key, so you hear it right away) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
 - **Advanced**: the full synth, on four tabs:
   - **Main** tab: pick a wavetable, shape the tone with a filter (Clean; **Ladder**, a model of the classic transistor ladder filter in vintage analog synths; or **Diode**, a model of the squelchy diode ladder behind acid basslines), add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.

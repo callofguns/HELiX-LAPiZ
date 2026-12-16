@@ -90,7 +90,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
                                                      : i == PresetLibrary::recent ? "Recent: the sounds you loaded last, newest first."
                                                      : i == PresetLibrary::mine ? "Mine: the presets you saved (Documents\\LAPiZ\\Presets)."
                                                      : "Show only this kind of sound. All shows every one.");
-    registerHelp (library.getList(), "Click a sound to play it. Click its star to add it to your favorites, or take it off.");
+    registerHelp (library.getList(), "Click a sound to load it and hear it: it plays the low root note of your key. Click its star to add it to your favorites, or take it off.");
     library.onFavoritesChanged = [this] { presetBar.refreshStar(); playPage.getRollBar().refresh(); };
     presetBar.onFavoritesChanged = [this] { library.refreshFavorites(); playPage.getRollBar().refresh(); };
     playPage.getRollBar().onFavoritesChanged = [this] { library.refreshFavorites(); presetBar.refreshStar(); };

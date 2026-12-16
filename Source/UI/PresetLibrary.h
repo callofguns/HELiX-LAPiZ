@@ -10,7 +10,8 @@
 #include "../PluginProcessor.h"
 
 // The preset library on the Play page: search, a grid of categories, and the list of sounds.
-// Click a sound to load it; click its star to add it to (or take it off) your favorites.
+// Click a sound to load it and hear it: it plays one note, the low root of your key (as if you clicked that key on
+// the piano). Click its star to add it to (or take it off) your favorites.
 // Recent lists the sounds you loaded last, newest first; Mine lists the presets you saved.
 class PresetLibrary : public juce::Component, private juce::ChangeListener, private juce::ListBoxModel
 {
@@ -219,9 +220,56 @@ private:
         if (item.factoryIndex >= 0)
             processor.loadFactoryPreset (item.factoryIndex);
         else if (! processor.loadPresetFile (item.file))
+        {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't open preset",
                                                     "LAPiZ couldn't read " + item.file.getFullPathName());
+            return;
+        }
+        preview.play (previewNote (processor));
     }
+
+public:
+    // The note a sound in the list plays when you pick it: the root of your key, low down where a bassline sits
+    // (C2 to B2 in standard note names; FL Studio calls these C3 to B3). The key is your chord progression's,
+    // or the one picked on the Chords page, or C.
+    static int previewNote (const LapizAudioProcessor& p)
+    {
+        const int key = p.hasProgression() ? p.getProgression().key : Settings::loadChordKey() >= 0 ? Settings::loadChordKey() : 0;
+        return 36 + juce::jlimit (0, 11, key);
+    }
+
+    static constexpr int previewMilliseconds = 700; // how long the key is held (the sound's release rings on after)
+    int getPreviewNote() const { return preview.note; } // the note held now, or -1
+
+private:
+    // Presses the key on the piano (so it lights up and plays, exactly like clicking it) and lets go a moment later.
+    // A new pick lets go of the last one first.
+    struct Preview : private juce::Timer
+    {
+        explicit Preview (juce::MidiKeyboardState& s) : state (s) {}
+        ~Preview() override { release(); }
+
+        void play (int noteNumber)
+        {
+            release();
+            note = noteNumber;
+            state.noteOn (1, note, 0.8f);
+            startTimer (previewMilliseconds);
+        }
+
+        void release()
+        {
+            stopTimer();
+            if (note >= 0)
+                state.noteOff (1, note, 0.0f);
+            note = -1;
+        }
+
+        void timerCallback() override { release(); }
+
+        juce::MidiKeyboardState& state;
+        int note = -1;
+    };
 
     void toggleFavorite (const Item& item)
     {
@@ -310,6 +358,7 @@ private:
     }
 
     LapizAudioProcessor& processor;
+    Preview preview { processor.getKeyboardState() };
     juce::TextEditor search;
     std::array<juce::TextButton, numCategories> chips;
     juce::ListBox list;

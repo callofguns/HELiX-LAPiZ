@@ -2438,6 +2438,17 @@ int main (int argc, char** argv)
             library.setCategory (9);
             library.loadItem (4);
             check (processor.getPresetName() == library.getItems()[4].name, "clicking a sound in the list loads it");
+            {
+                const int note = PresetLibrary::previewNote (processor);
+                const bool held = library.getPreviewNote() == note && processor.getKeyboardState().isNoteOn (1, note);
+                library.loadItem (5); // a quick second pick lets go of the first note and plays again
+                const bool once = library.getPreviewNote() == note && processor.getKeyboardState().isNoteOn (1, note);
+                juce::Random random (11);
+                processor.rollProgression (random, Chords::Mood::dreamy, 9, 4); // A minor
+                const bool inKey = PresetLibrary::previewNote (processor) == 36 + 9;
+                check (held && once && note >= 36 && note < 48 && inKey,
+                       "picking a sound plays the low root of your key on the piano, like clicking that key");
+            }
 
             library.toggleFavoriteItem (4);
             const bool starred = Settings::loadFavorites().contains (library.getItems()[4].key());
