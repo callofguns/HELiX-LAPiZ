@@ -60,6 +60,20 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // Whether LAPiZ animates (the settings menu). Until you choose, it follows Windows' own "Animation effects".
+    inline bool loadAnimations (bool systemDefault)
+    {
+        juce::PropertiesFile file (fileOptions());
+        return file.getBoolValue ("animations", systemDefault);
+    }
+
+    inline void saveAnimations (bool on)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("animations", on);
+        file.saveIfNeeded();
+    }
+
     // When LAPiZ last asked GitHub for a new version (milliseconds since 1970), so it only asks a few times a day.
     inline juce::int64 loadLastUpdateCheck()
     {

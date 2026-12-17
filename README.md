@@ -5,7 +5,7 @@ LAPiZ makes a brand-new, musical sound from scratch, so there are endless preset
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
-- **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
+- **Play** (where LAPiZ opens): a preset library on the left (search, a grid of categories, Favorites, Recent and your own presets; click a sound and it plays a note, the low root of your key, so you hear it right away) and the sound itself: the wavetable you hear with **Attack** and **Release**, and a row of quick controls: Wave Shape, Half Time, Movement (the LFO), Filter (High Pass, Slope, Low Pass), Reverb and Tape.
 - **Advanced**: the full synth, on four tabs:
   - **Main** tab: pick a wavetable, shape the tone with a filter (Clean; **Ladder**, a model of the classic transistor ladder filter in vintage analog synths; or **Diode**, a model of the squelchy diode ladder behind acid basslines), add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
@@ -21,9 +21,19 @@ plain-English controls, hover help on everything and live visual feedback.
   Leads, Basses, Arps or Textures), use the arrows to go back to an earlier roll (your changes to it are kept), and click the star to keep a roll:
   it's saved into your presets and starred in one click. The padlock **keeps parts of the sound** you like (the wave, envelope,
   filter, movement, thickness or effects) while the die rolls everything else.
+  About a third of rolls **grow a wavetable of their own** (a "rolled wave" no other sound has), some start from a
+  built-in sound and change it all over, and the die stays away from your last few rolls, so it doesn't repeat itself.
+- **Mix** (the two rings beside the die): blends the sound playing with another (a favorite, one of your last rolls, a
+  built-in sound or one of your presets) into a new sound between the two, taking some parts from each and blending
+  the rest, with a wave that morphs from one sound's wave to the other's. **Mix again** makes another blend of the
+  same two; **Vary** changes the sound playing a little, all over.
+- **Share codes** (the Share button beside the die, or the preset list): **Copy sound code** puts the whole sound on
+  the clipboard as one line of text (like `LAPiZ-1-eNpj...`) to paste anywhere; **Paste sound code** loads one, exactly
+  as it was made. A roll's code is a couple of hundred characters; a drawn wavetable makes it longer.
 - **Presets**: 159 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses; save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
+- **Smooth springy motion**: pages and tabs slide over with a soft blur, the highlight under the chosen tab stretches across to the new one, the die spins and lands on a new face, knobs and sliders glide to a new sound with the numbers counting along, the waves spring up from flat, buttons squish when pressed, and names and messages change with an iOS-style blur. Turn Animations off in the settings menu (LAPiZ also starts with them off if Windows' own animation effects are off).
 
 ## Installing
 

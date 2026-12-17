@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Icons.h"
 #include "Theme.h"
 
 // The big Roll button: filled in the Sound color, with a die and the words. Used for rolling a new sound
@@ -13,6 +14,8 @@ public:
     explicit DieButton (const juce::String& text, bool quietLook = false) : juce::Button (text), quiet (quietLook) { setTitle (text); }
 
     void setText (const juce::String& text) { setName (text); setTitle (text); repaint(); }
+
+    void clicked() override { spinner.spin (true); }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
@@ -44,10 +47,12 @@ public:
         const float x = r.getCentreX() - (dieSize + gap + textWidth) * 0.5f;
         const auto face = juce::Rectangle<float> (x, r.getCentreY() - dieSize * 0.5f, dieSize, dieSize);
         g.setColour (quiet ? p.ink : p.onAccent);
-        Theme::strokeSquircle (g, face.reduced (0.9f), 4.5f, 1.8f);
-        const float pip = 3.4f, offset = dieSize * 0.25f;
-        for (auto [dx, dy] : { std::pair { -1, -1 }, { 1, -1 }, { 0, 0 }, { -1, 1 }, { 1, 1 } })
-            g.fillEllipse (juce::Rectangle<float> (pip, pip).withCentre (face.getCentre().translated ((float) dx * offset, (float) dy * offset)));
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            g.addTransform (spinner.transform (face.getCentre(), 1.0f));
+            Theme::strokeSquircle (g, face.reduced (0.9f), 4.5f, 1.8f);
+            Spinner::drawPips (g, face.getCentre(), dieSize * 0.25f, 3.4f, spinner.shownFace());
+        }
 
         g.setFont (font);
         g.drawText (text, juce::Rectangle<float> (face.getRight() + gap, r.getY(), textWidth + 4.0f, r.getHeight()), juce::Justification::centredLeft);
@@ -55,6 +60,7 @@ public:
 
 private:
     const bool quiet;
+    Spinner spinner { *this };
 };
 
 // A button that opens a menu: shows the current choice, with a small arrow to say it's a menu.

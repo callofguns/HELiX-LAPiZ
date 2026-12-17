@@ -8,6 +8,7 @@
 #include "UI/ChordsPage.h"
 #include "UI/EffectsPage.h"
 #include "UI/LapizLookAndFeel.h"
+#include "UI/Motion.h"
 #include "UI/PianoKeyboard.h"
 #include "UI/PlayPage.h"
 #include "UI/PresetBar.h"
@@ -85,6 +86,9 @@ private:
     void showPage (Page page);
     enum class View { play, chords, advanced };
     void showView (View view); // Play (library), Chords, or Advanced (the tabs)
+    void applyView (View view);
+    void applyPage (Page page);
+    juce::Rectangle<int> footerArea() const;
     void setHelpText (const juce::String& text);
     void showSettingsMenu();
     void setLook (Theme::Look look);
@@ -108,6 +112,16 @@ private:
     std::map<juce::Component*, juce::String> helpTexts;
     juce::Component* helpOwner = nullptr;
     juce::String helpText;
+
+    // Animations (UI/Motion.h). The highlights are made before the buttons so they sit behind them.
+    Motion::Highlight viewHighlight, tabHighlight;
+    Motion::Transition transition;
+    Motion::SliderGlide sliderGlide;
+    Motion::Presses presses;
+    Motion::TextSwap helpSwap { [this] { repaint (footerArea()); } };
+    Motion::TextSwap newsSwap { [this] { repaint (footerArea()); } };
+    bool ready = false; // switches animate only once the window is built
+    juce::Rectangle<int> contentBounds, pageBounds;
 
     juce::TextButton simpleTab { "Main" }, wavesTab { "Waves" }, advancedTab { "Movement" }, effectsTab { "Effects" };
     juce::TextButton playButton { "Play" }, chordsButton { "Chords" }, editButton { "Advanced" };

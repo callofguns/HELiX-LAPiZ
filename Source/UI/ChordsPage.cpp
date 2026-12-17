@@ -125,7 +125,28 @@ void ChordsPage::saveMidi()
     }
     status = ok ? "Saved " + saved + " in Documents\\LAPiZ\\Chords" : juce::String ("Couldn't save the MIDI file.");
     statusTicks = 30 * 6;
-    repaint (titleArea);
+    updateTitle();
+}
+
+juce::String ChordsPage::titleLine() const
+{
+    if (! processor.hasProgression())
+        return {};
+    const auto& progression = processor.getProgression();
+    const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
+    return Chords::title (progression) + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + Chords::styleNames[(size_t) progression.style]
+         + (progression.lineNotes.empty() ? juce::String() : " + " + lineWord ((int) progression.line))
+         + dot + "Progression " + juce::String (processor.getProgressionNumber()) + " of " + juce::String (processor.getProgressionCount());
+}
+
+void ChordsPage::updateTitle()
+{
+    titleSwap.setText (status.isNotEmpty() ? status : titleLine());
+}
+
+float ChordsPage::popAt (double start, float delay) const
+{
+    return start < 0.0 ? 1.0f : Motion::springIn ((float) (Motion::now() - start) - delay, Motion::quick);
 }
 
 void ChordsPage::refresh()
@@ -152,6 +173,32 @@ void ChordsPage::refresh()
     lineDrag.repaint();
     status = {};
     statusTicks = 0;
+
+    // What's new pops in: the whole progression, or just its line.
+    juce::String chordsKey ("none"), lineKey;
+    if (has)
+    {
+        const auto& p = processor.getProgression();
+        chordsKey = juce::String (processor.getProgressionNumber()) + "/" + juce::String (processor.getProgressionCount())
+                  + "/" + juce::String ((int) p.style) + "/" + juce::String ((int) p.chords.size());
+        for (const auto& n : p.lineNotes)
+            lineKey << n.note << ":" << n.start << " ";
+    }
+    if (primed && Motion::canAnimate (*this) && (chordsKey != shownChords || lineKey != shownLine) && has)
+    {
+        const double t = Motion::now();
+        if (chordsKey != shownChords)
+            popStart = t;
+        else
+            linePopStart = t;
+        popEnd = t + 1.4;
+        popDriver.start();
+    }
+    shownChords = chordsKey;
+    shownLine = lineKey;
+    primed = true;
+
+    updateTitle();
     resized();
     repaint();
 }
@@ -251,7 +298,7 @@ void ChordsPage::timerCallback()
     if (statusTicks > 0 && --statusTicks == 0)
     {
         status = {};
-        repaint (titleArea);
+        updateTitle();
     }
     if (shown != shownPlaying)
     {
@@ -357,21 +404,44 @@ void ChordsPage::paint (juce::Graphics& g)
     const int playing = processor.getChordPlayer().getPlayingChord();
 
     // The title: key, mood, length and style, and which roll this is. Just after Save MIDI, where the files went.
-    g.setFont (Theme::regular (13.5f));
-    if (status.isNotEmpty())
+    titleSwap.paint (g, titleArea.toFloat(), [this] (juce::Graphics& gg, const juce::String& text, juce::Rectangle<float> area)
     {
-        g.setColour (p.sound);
-        g.drawFittedText (status, titleArea, juce::Justification::centred, 1, 0.8f);
-    }
-    else
+        gg.setFont (Theme::regular (13.5f));
+        if (text == status && status.isNotEmpty())
+        {
+            gg.setColour (Theme::get().sound);
+            gg.drawFittedText (text, area.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        }
+        else
+        {
+            gg.setColour (Theme::get().soft);
+            gg.drawText (text, area, juce::Justification::centred);
+        }
+    });
+
+    // While popping in, each card grows from a little smaller and fades in, a moment after the one before.
+    struct PopLayer
     {
-        const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
-        g.setColour (p.soft);
-        g.drawText (Chords::title (progression) + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + Chords::styleNames[(size_t) progression.style]
-                        + (progression.lineNotes.empty() ? juce::String() : " + " + lineWord ((int) progression.line))
-                        + dot + "Progression " + juce::String (processor.getProgressionNumber()) + " of " + juce::String (processor.getProgressionCount()),
-                    titleArea, juce::Justification::centred);
-    }
+        PopLayer (juce::Graphics& graphics, juce::Point<float> centre, float popped) : g (graphics)
+        {
+            g.saveState();
+            const float s = 0.82f + 0.18f * popped;
+            if (s != 1.0f)
+                g.addTransform (juce::AffineTransform::scale (s, s, centre.x, centre.y));
+            const float alpha = juce::jlimit (0.0f, 1.0f, popped * 1.6f);
+            layer = alpha < 0.999f;
+            if (layer)
+                g.beginTransparencyLayer (alpha);
+        }
+        ~PopLayer()
+        {
+            if (layer)
+                g.endTransparencyLayer();
+            g.restoreState();
+        }
+        juce::Graphics& g;
+        bool layer = false;
+    };
 
     // The chord cards.
     const bool wide = progression.chords.size() <= 4;
@@ -379,6 +449,7 @@ void ChordsPage::paint (juce::Graphics& g)
     {
         const auto& chord = progression.chords[i];
         const auto card = cards[i];
+        const PopLayer pop (g, card.getCentre(), popAt (popStart, 0.05f * (float) i));
         const bool on = (int) i == playing;
         g.setColour (on ? p.sound.withAlpha (0.18f) : p.panel);
         Theme::fillSquircle (g, card, cardRadius);
@@ -471,10 +542,15 @@ void ChordsPage::paint (juce::Graphics& g)
         }
     }
 
-    auto drawNote = [&] (const Chords::Note& n, juce::Colour colour)
+    // Each note pops in a moment after the ones before it, left to right, growing from its start.
+    auto drawNote = [&] (const Chords::Note& n, juce::Colour colour, double start)
     {
+        const float popped = popAt (start, 0.15f + 0.5f * (float) (n.start / beats));
+        if (popped <= 0.0f)
+            return;
+        colour = colour.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, popped * 2.0f));
         const float x = inner.getX() + (float) n.start * beatWidth;
-        const float w = juce::jmax (3.0f, (float) n.length * beatWidth - 2.0f);
+        const float w = juce::jmax (3.0f, ((float) n.length * beatWidth - 2.0f) * juce::jmin (1.12f, popped));
         juce::Rectangle<float> bar;
         if (n.note < split)
         {
@@ -491,10 +567,10 @@ void ChordsPage::paint (juce::Graphics& g)
         g.fillRoundedRectangle (bar, juce::jmin (3.0f, bar.getHeight() * 0.4f));
     };
     for (const auto& n : chordNotes)
-        drawNote (n, n.note < split ? p.sound.darker (0.3f) : p.sound);
+        drawNote (n, n.note < split ? p.sound.darker (0.3f) : p.sound, popStart);
     const auto lineColour = bassline ? p.sound.darker (0.3f).interpolatedWith (p.ink, 0.35f) : p.motion;
     for (const auto& n : line)
-        drawNote (n, lineColour);
+        drawNote (n, lineColour, popStart >= 0.0 ? popStart : linePopStart);
 }
 
 //==============================================================================

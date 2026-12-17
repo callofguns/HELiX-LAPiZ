@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Motion.h"
 #include "Theme.h"
 #include "../PluginProcessor.h"
 
@@ -46,6 +47,7 @@ public:
         const float waveWidth = area.getWidth() - depthX * (float) (numStacked - 1);
         const float amplitude = (area.getHeight() - depthY * (float) (numStacked - 1)) * 0.5f * 0.85f;
         const float frontCentreY = area.getBottom() - amplitude / 0.85f;
+        const float grown = grow.value; // a new sound's waves spring up from flat
 
         const float pos = currentPosition();
         const float liveDepth = pos * (float) (numStacked - 1);
@@ -61,7 +63,7 @@ public:
             {
                 const float phase = 0.9999f * (float) i / (float) numPoints;
                 const float x = left + waveWidth * (float) i / (float) numPoints;
-                const float y = centreY - juce::jlimit (-1.2f, 1.2f, table->getSample (phase, tablePosition)) * amplitude;
+                const float y = centreY - juce::jlimit (-1.2f, 1.2f, table->getSample (phase, tablePosition)) * amplitude * grown;
                 if (i == 0) path.startNewSubPath (x, y);
                 else        path.lineTo (x, y);
             }
@@ -76,9 +78,16 @@ public:
             g.strokePath (wavePath ((float) j / (float) (numStacked - 1), (float) j), juce::PathStrokeType (1.0f));
         }
 
-        // The wave you hear.
+        // The wave you hear, with a soft glow while it springs up.
+        const auto live = wavePath (pos, liveDepth);
+        if (grow.isMoving())
+        {
+            const float glow = juce::jlimit (0.0f, 1.0f, std::abs (grow.velocity) / 8.0f);
+            g.setColour (p.sound.withAlpha (0.18f * glow));
+            g.strokePath (live, juce::PathStrokeType (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
         g.setColour (p.sound);
-        g.strokePath (wavePath (pos, liveDepth), juce::PathStrokeType (2.2f, juce::PathStrokeType::curved));
+        g.strokePath (live, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved));
 
         const auto& names = table->getFrameNames();
         const int closest = juce::roundToInt (pos * (float) (numFrames - 1));
@@ -119,6 +128,16 @@ private:
     {
         const float now = currentPosition();
         const auto* table = processor.getTable().get();
+        // A different wavetable (not your own drawing changing as you draw) springs up from flat.
+        const auto name = processor.getTableChoice().name;
+        const bool newTable = table != lastTable && lastTable != nullptr && name != lastName;
+        lastName = name;
+        if (newTable && Motion::canAnimate (*this))
+        {
+            grow.snap (0.0f);
+            grow.target = 1.0f;
+            growDriver.start();
+        }
         if (now != lastPosition || table != lastTable)
         {
             lastPosition = now;
@@ -130,5 +149,8 @@ private:
     LapizAudioProcessor& processor;
     std::atomic<float>* position;
     float lastPosition = -1.0f;
+    juce::String lastName;
+    Motion::Spring grow { 1.0f, 0.0f, 1.0f };
+    Motion::Driver growDriver { [this] (float dt) { const bool moving = grow.step (dt, Motion::quick, 0.001f); repaint(); return moving; } };
     const Wavetable* lastTable = nullptr;
 };

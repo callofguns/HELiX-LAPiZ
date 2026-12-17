@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cmath>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Motion.h"
 #include "Theme.h"
 
 // Draws an envelope: how something (the volume, or the filter) changes from key press to key release.
@@ -36,12 +37,14 @@ public:
         // The curve starts below the "key down" / "key up" labels, so the peak never runs into them.
         auto area = bounds.reduced (12.0f, 12.0f).withTrimmedTop (12.0f);
 
-        const float a = width (attack->load());
-        const float d = width (decay->load());
-        const float r = width (release->load());
+        // The shape glides to a new sound's.
+        glides.setTargets ({ width (attack->load()), width (decay->load()), width (release->load()), sustain->load() });
+        const float a = juce::jmax (0.0f, glides[0]);
+        const float d = juce::jmax (0.0f, glides[1]);
+        const float r = juce::jmax (0.0f, glides[2]);
         const float s = 0.3f; // the "key held down" section has no fixed length, so it gets a fixed width
-        const float total = a + d + s + r;
-        const float level = sustain->load();
+        const float total = juce::jmax (0.001f, a + d + s + r);
+        const float level = juce::jlimit (0.0f, 1.0f, glides[3]);
 
         auto xAt = [&] (float units) { return area.getX() + area.getWidth() * units / total; };
         const bool upsideDown = isUpsideDown();
@@ -88,6 +91,7 @@ private:
         if (a != lastA || d != lastD || s != lastS || r != lastR || flipped != lastFlipped)
         {
             lastA = a; lastD = d; lastS = s; lastR = r; lastFlipped = flipped;
+            glides.setTargets ({ width (a), width (d), width (r), s });
             repaint();
         }
     }
@@ -100,6 +104,7 @@ private:
     std::atomic<float>* release;
     std::atomic<float>* amount;
     Theme::Module module;
+    Motion::Glide<4> glides { [this] { repaint(); } }; // the attack, decay and release widths, and the sustain level
     float lastA = -1.0f, lastD = -1.0f, lastS = -1.0f, lastR = -1.0f;
     bool lastFlipped = false;
 };

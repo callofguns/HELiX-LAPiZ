@@ -5,6 +5,7 @@
 #include "../PluginProcessor.h"
 #include "DieButton.h"
 #include "Icons.h"
+#include "Motion.h"
 #include "Theme.h"
 
 // The Chords page: a chord progression generator.
@@ -59,6 +60,9 @@ private:
     };
 
     void refresh();
+    juce::String titleLine() const;   // key, mood, length and style, and which roll this is
+    void updateTitle();               // the title, or a status message, changing with a blur
+    float popAt (double start, float delay) const; // how far a card or note has popped in (0 to 1, past 1 at the bounce)
     void showMenu (int which); // 0 key, 1 mood, 2 length, 3 style, 4 line
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
     void timerCallback() override;
@@ -76,6 +80,20 @@ private:
     int statusTicks = 0;
     int shownPlaying = -2;
     juce::String status; // after Save MIDI: where it went
+
+    // A new progression's cards and notes pop in one after another; a new line's notes pop in on their own.
+    Motion::TextSwap titleSwap { [this] { repaint (titleArea); } };
+    juce::String shownChords, shownLine;
+    bool primed = false;
+    double popStart = -1.0, linePopStart = -1.0, popEnd = 0.0;
+    Motion::Driver popDriver { [this] (float)
+    {
+        repaint();
+        if (Motion::now() < popEnd)
+            return true;
+        popStart = linePopStart = -1.0;
+        return false;
+    } };
 
     juce::Rectangle<int> titleArea, cardsArea, rollArea;
     std::vector<juce::Rectangle<float>> cards;

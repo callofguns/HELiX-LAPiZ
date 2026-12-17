@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Motion.h"
 #include "Theme.h"
 
 // How knob values are shown under each knob.
@@ -77,7 +78,7 @@ public:
 
         g.setColour (p.ink);
         g.setFont (Theme::regular (13.0f));
-        g.drawText (formatValue (slider.getValue()), area.removeFromBottom (18), juce::Justification::centred);
+        g.drawText (formatValue (Motion::SliderGlide::shownValue (slider)), area.removeFromBottom (18), juce::Justification::centred);
     }
 
     void resized() override

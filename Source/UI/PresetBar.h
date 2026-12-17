@@ -3,7 +3,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Favorites.h"
 #include "Icons.h"
+#include "Motion.h"
 #include "Settings.h"
+#include "ShareActions.h"
 #include "Theme.h"
 #include "../FactoryPresets.h"
 #include "../PluginProcessor.h"
@@ -13,6 +15,29 @@
 // favorites (a roll of the die is saved first), roll the die for a brand-new sound, or Save to keep the current sound.
 class PresetBar : public juce::Component, private juce::ChangeListener
 {
+    // The preset's name, which changes with a blur when a new sound loads.
+    struct NameButton : public juce::TextButton
+    {
+        Motion::TextSwap swap { [this] { repaint(); } };
+
+        void show (const juce::String& name)
+        {
+            setButtonText (name);
+            swap.setText (name);
+        }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+        {
+            getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), highlighted, down);
+            swap.paint (g, getLocalBounds().reduced (3, 0).toFloat(), [] (juce::Graphics& gg, const juce::String& text, juce::Rectangle<float> r)
+            {
+                gg.setColour (Theme::get().ink);
+                gg.setFont (Theme::regular (14.0f));
+                gg.drawFittedText (text, r.toNearestInt(), juce::Justification::centred, 1, 0.85f);
+            });
+        }
+    };
+
 public:
     explicit PresetBar (LapizAudioProcessor& p) : processor (p)
     {
@@ -108,22 +133,8 @@ private:
     static std::vector<std::pair<juce::String, Entry>> favoriteEntries()
     {
         std::vector<std::pair<juce::String, Entry>> found;
-        for (auto& key : Settings::loadFavorites())
-        {
-            if (key.startsWith ("factory:"))
-            {
-                const auto name = key.fromFirstOccurrenceOf ("factory:", false, false);
-                for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
-                    if (name == FactoryPresets::list()[(size_t) i].name)
-                        found.push_back ({ name, Entry { i, {} } });
-            }
-            else if (key.startsWith ("file:"))
-            {
-                const juce::File file (key.fromFirstOccurrenceOf ("file:", false, false));
-                if (file.existsAsFile())
-                    found.push_back ({ file.getFileNameWithoutExtension(), Entry { -1, file } });
-            }
-        }
+        for (auto& item : Favorites::list())
+            found.push_back ({ item.name, Entry { item.factoryIndex, item.file } });
         return found;
     }
 
@@ -221,6 +232,8 @@ private:
         }
 
         menu.addSeparator();
+        menu.addItem (-4, "Copy sound code (to share)");
+        menu.addItem (-5, "Paste sound code");
         menu.addItem (-2, "Open presets folder");
 
         juce::Component::SafePointer<PresetBar> safeThis (this);
@@ -229,7 +242,11 @@ private:
                             {
                                 if (safeThis == nullptr)
                                     return;
-                                if (result == -2)
+                                if (result == -4)
+                                    ShareActions::copy (safeThis->processor, safeThis->nameButton);
+                                else if (result == -5)
+                                    ShareActions::paste (safeThis->processor, safeThis->nameButton);
+                                else if (result == -2)
                                 {
                                     LapizAudioProcessor::presetFolder().createDirectory();
                                     LapizAudioProcessor::presetFolder().startAsProcess();
@@ -273,7 +290,7 @@ private:
 
     void refresh()
     {
-        nameButton.setButtonText (processor.getPresetName());
+        nameButton.show (processor.getPresetName());
         favoriteButton.setEnabled (Favorites::canStar (processor));
         favoriteButton.setToggleState (Favorites::isStarred (processor), juce::dontSendNotification);
     }
@@ -284,7 +301,8 @@ private:
     static constexpr int favoriteIdBase = 100000;
 
     IconButton previous { "Previous preset", IconButton::Icon::previous }, next { "Next preset", IconButton::Icon::next };
-    juce::TextButton nameButton, saveButton { "Save" };
+    NameButton nameButton;
+    juce::TextButton saveButton { "Save" };
     IconButton favoriteButton { "Favorite", IconButton::Icon::star }, surpriseButton { "Surprise me", IconButton::Icon::die };
     std::unique_ptr<juce::FileChooser> chooser;
 };
