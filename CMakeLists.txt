@@ -41,6 +41,8 @@ target_sources(Lapiz PRIVATE
     Source/UI/SimplePage.h
     Source/UI/AdvancedPage.cpp
     Source/UI/AdvancedPage.h
+    Source/UI/LayersPage.cpp
+    Source/UI/LayersPage.h
     Source/UI/EffectsPage.cpp
     Source/UI/EffectsPage.h
     Source/UI/PlayPage.cpp

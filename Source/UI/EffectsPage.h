@@ -9,8 +9,9 @@
 #include "PowerButton.h"
 #include "Theme.h"
 
-// The Effects tab: five effects after the synth, left to right in the order the sound passes through them.
-//   Distortion -> Chorus -> Delay -> Reverb -> Tape
+// The Effects tab: six effects after the synth, in two rows, in the order the sound passes through them.
+//   Distortion -> Chorus -> Phaser
+//   Delay -> Reverb -> Tape
 // Each has an on/off switch in its corner; its knobs are dimmed while it is off. Along the bottom, the Half Time switch
 // slows all of it down to half speed, in time with the song.
 class EffectsPage : public juce::Component
@@ -30,13 +31,13 @@ private:
         const char* subtitle;
         PowerButton onButton { "On" };
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> onAttachment;
-        std::array<std::unique_ptr<LabeledKnob>, 3> knobs;
+        std::array<std::unique_ptr<LabeledKnob>, 4> knobs; // the fourth only on some (the Reverb's Shimmer)
         juce::Rectangle<float> panel;
     };
 
     void showOnState (Slot& slot);
 
-    std::array<Slot, 5> slots;
+    std::array<Slot, 6> slots;
 
     // The distortion's circuit: Soft or Overdrive, under its title.
     std::array<juce::TextButton, 2> distCircuitButtons;

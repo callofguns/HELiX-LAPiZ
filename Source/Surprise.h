@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 #include "Circuits.h"
 #include "FactoryPresets.h"
+#include "Lfo.h"
 
 // "Surprise me" (the die): makes a new sound at random, but always a musical one in LAPiZ's style. It picks a
 // kind of sound first (pad, pluck, keys, bell, lead, bass, arp or texture), then a character for it (the
@@ -26,15 +27,17 @@ namespace Surprise
     inline const std::vector<const char*>& lockedControls (int lockIndex)
     {
         static const std::array<std::vector<const char*>, numLocks> controls { {
-            { "position" },
-            { "attack", "decay", "sustain", "release" },
+            { "position", "osc2Level", "osc2Table", "osc2Position", "osc2Pitch", "osc2Fine", "noiseLevel", "noiseColor", "noiseFade" },
+            { "attack", "decay", "sustain", "release", "pitchEnvAmount", "pitchEnvTime" },
             { "filterType", "cutoff", "resonance", "filterSlope", "circuit", "lowCut",
-              "fenvAttack", "fenvDecay", "fenvSustain", "fenvRelease", "fenvAmount" },
-            { "lfoShape", "lfoTarget", "lfoAmount", "lfoSync", "lfoRate", "lfoDivision", "lfoRetrigger", "glide", "mono" },
+              "fenvAttack", "fenvDecay", "fenvSustain", "fenvRelease", "fenvAmount", "velBright" },
+            { "lfoShape", "lfoTarget", "lfoAmount", "lfoSync", "lfoRate", "lfoDivision", "lfoRetrigger", "glide", "mono",
+              "lfo2Shape", "lfo2Target", "lfo2Amount", "lfo2Sync", "lfo2Rate", "lfo2Division" },
             { "analog", "sub", "unisonVoices", "unisonDetune", "unisonWidth" },
             { "distOn", "distDrive", "distTone", "distMix", "chorusOn", "chorusRate", "chorusDepth", "chorusMix",
               "delayOn", "delayDivision", "delayFeedback", "delayMix", "reverbOn", "reverbSize", "reverbDamping", "reverbMix",
-              "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss", "halfTimeOn", "halfTimeLength", "distCircuit" },
+              "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss", "halfTimeOn", "halfTimeLength", "distCircuit",
+              "phaserOn", "phaserRate", "phaserDepth", "phaserMix", "reverbShimmer" },
         } };
         return controls[(size_t) juce::jlimit (0, numLocks - 1, lockIndex)];
     }
@@ -187,6 +190,119 @@ namespace Surprise
         return sound;
     }
 
+    // The Layers tab and the newer effects, rolled onto a sound of this kind: a second wave, a pitch swoop, breath,
+    // touch, a second movement, a phaser or a shimmering reverb, each now and then, so rolls of the same kind sound
+    // further apart. Each one keeps the sound about as loud as before.
+    inline void addLayers (juce::Random& random, Sound& sound, Kind kindToRoll)
+    {
+        auto between = [&random] (float low, float high) { return low + random.nextFloat() * (high - low); };
+        auto logBetween = [&random] (float low, float high) { return low * std::pow (high / low, random.nextFloat()); };
+        auto chance = [&random] (float probability) { return random.nextFloat() < probability; };
+        auto pick = [&random] (std::initializer_list<int> options) { return *(options.begin() + random.nextInt ((int) options.size())); };
+        auto get = [&sound] (const char* id, float fallback)
+        {
+            for (auto& [existing, v] : sound.settings)
+                if (existing == id)
+                    return v;
+            return fallback;
+        };
+        auto set = [&sound] (const char* id, float value)
+        {
+            for (auto& [existing, v] : sound.settings)
+                if (existing == id) { v = value; return; }
+            sound.settings.emplace_back (id, value);
+        };
+        auto odds = [kindToRoll] (std::initializer_list<float> byKind) // pad, pluck, keys, bell, lead, bass, arp, texture
+        {
+            const int k = juce::jlimit (1, 8, (int) kindToRoll) - 1;
+            return *(byKind.begin() + k);
+        };
+        const auto kind = kindToRoll;
+
+        // Wave 2: a second wave, at the same pitch slightly detuned (wide and alive), or an octave or fifth away.
+        if (chance (odds ({ 0.35f, 0.2f, 0.25f, 0.15f, 0.35f, 0.25f, 0.2f, 0.3f })))
+        {
+            set ("osc2Level", between (0.4f, 0.9f));
+            if (chance (0.5f))
+            {
+                using namespace FactoryPresets;
+                const int table = kind == Kind::bell ? pick ({ fmMetal, wavefold, basicShapes })
+                                : kind == Kind::bass ? pick ({ basicShapes, softSaw, pulseWidth })
+                                : pick ({ basicShapes, pulseWidth, softSaw, wavefold, fmMetal, syncSaw });
+                set ("osc2Table", (float) (table + 1));
+            }
+            set ("osc2Position", between (0.0f, 1.0f));
+            const int interval = kind == Kind::bass ? pick ({ 0, 0, 12 })
+                               : kind == Kind::bell ? pick ({ 12, 19, 24, 7 })
+                               : kind == Kind::pad || kind == Kind::texture ? pick ({ 0, 0, 12, 7, -12 })
+                               : pick ({ 0, 0, 12, 7, -12 });
+            set ("osc2Pitch", (float) interval);
+            set ("osc2Fine", interval == 0 ? (chance (0.5f) ? 1.0f : -1.0f) * between (5.0f, 14.0f) : between (-5.0f, 5.0f));
+        }
+
+        // Pitch Drop: a punchy swoop on basses and plucks, a gentle scoop on leads, a long dive on textures.
+        if (chance (odds ({ 0.05f, 0.15f, 0.0f, 0.05f, 0.1f, 0.25f, 0.15f, 0.12f })))
+        {
+            switch (kind)
+            {
+                case Kind::bass:    set ("pitchEnvAmount", between (12.0f, 24.0f)); set ("pitchEnvTime", logBetween (0.03f, 0.12f)); break;
+                case Kind::lead:    set ("pitchEnvAmount", -between (1.0f, 3.0f)); set ("pitchEnvTime", logBetween (0.05f, 0.15f)); break;
+                case Kind::texture: set ("pitchEnvAmount", (chance (0.5f) ? 1.0f : -1.0f) * between (12.0f, 24.0f));
+                                    set ("pitchEnvTime", logBetween (0.6f, 2.0f)); break;
+                case Kind::pad:     set ("pitchEnvAmount", -between (3.0f, 12.0f)); set ("pitchEnvTime", logBetween (0.4f, 1.2f)); break;
+                default:            set ("pitchEnvAmount", between (5.0f, 14.0f)); set ("pitchEnvTime", logBetween (0.01f, 0.05f)); break;
+            }
+        }
+
+        // Noise: air under pads and textures, breath on leads, a short chiff at the start of plucks and keys.
+        if (chance (odds ({ 0.25f, 0.2f, 0.15f, 0.15f, 0.15f, 0.08f, 0.15f, 0.35f })))
+        {
+            const bool held = kind == Kind::pad || kind == Kind::texture || kind == Kind::lead;
+            set ("noiseLevel", held ? between (0.08f, kind == Kind::lead ? 0.15f : 0.3f) : between (0.15f, 0.4f));
+            set ("noiseColor", between (0.4f, 0.95f));
+            set ("noiseFade", held ? 0.0f : logBetween (0.02f, 0.12f));
+        }
+
+        // Touch: harder playing is brighter, most of all on keys and plucks.
+        if (chance (odds ({ 0.1f, 0.4f, 0.5f, 0.3f, 0.2f, 0.1f, 0.1f, 0.1f })))
+            set ("velBright", between (0.3f, 0.7f));
+
+        // LFO 2: a slow second movement, on something the first LFO isn't moving.
+        if (chance (odds ({ 0.35f, 0.08f, 0.15f, 0.1f, 0.15f, 0.08f, 0.1f, 0.45f })))
+        {
+            const int first = get ("lfoAmount", 0.0f) > 0.0f ? (int) get ("lfoTarget", 0.0f) : -1;
+            int target = pick ({ Lfo::position, Lfo::position, Lfo::cutoff, Lfo::volume });
+            if (target == first)
+                target = target == Lfo::position ? Lfo::cutoff : Lfo::position;
+            set ("lfo2Target", (float) target);
+            set ("lfo2Shape", (float) pick ({ Lfo::sine, Lfo::sine, Lfo::triangle, Lfo::random }));
+            set ("lfo2Amount", target == Lfo::position ? between (0.1f, 0.35f) : target == Lfo::cutoff ? between (0.04f, 0.12f)
+                                                                                                       : between (0.08f, 0.2f));
+            if (target == Lfo::volume || chance (0.4f))
+            {
+                set ("lfo2Sync", 0.0f);
+                set ("lfo2Rate", target == Lfo::volume ? between (3.0f, 6.0f) : logBetween (0.05f, 0.4f));
+            }
+            else
+            {
+                set ("lfo2Division", (float) pick ({ 0, 1, 1, 4 })); // 1/1 D, 1/1, 1/2: slow, over bars
+            }
+        }
+
+        // Phaser: a slow swirl on pads, keys and textures.
+        if (chance (odds ({ 0.18f, 0.08f, 0.22f, 0.05f, 0.08f, 0.03f, 0.08f, 0.15f })))
+        {
+            set ("phaserOn", 1.0f);
+            set ("phaserRate", logBetween (0.1f, 0.8f));
+            set ("phaserDepth", between (0.4f, 0.8f));
+            set ("phaserMix", between (0.35f, 0.6f));
+        }
+
+        // Shimmer: the reverb rises an octave as it rings, for glowing pads and bells.
+        if (get ("reverbOn", 0.0f) > 0.5f && chance (odds ({ 0.35f, 0.1f, 0.12f, 0.35f, 0.08f, 0.0f, 0.08f, 0.4f })))
+            set ("reverbShimmer", between (0.2f, 0.6f));
+    }
+
     // lockedTable: the wavetable the Wave lock keeps (a built-in table's index, or customTable), or -1 to pick one.
     inline Sound make (juce::Random& random, Kind wanted = Kind::anything, int lockedTable = -1)
     {
@@ -253,7 +369,9 @@ namespace Surprise
             if (! candidates.empty())
             {
                 const auto& preset = *candidates[(size_t) random.nextInt ((int) candidates.size())];
-                return mutate (random, preset, (Kind) kind, lockedTable >= 0 ? lockedTable : grown ? -2 : -1, growSeed);
+                auto mutated = mutate (random, preset, (Kind) kind, lockedTable >= 0 ? lockedTable : grown ? -2 : -1, growSeed);
+                addLayers (random, mutated, (Kind) kind);
+                return mutated;
             }
         }
 
@@ -469,6 +587,8 @@ namespace Surprise
         {
             set ("halfTimeOn", 1.0f); set ("halfTimeLength", 1.0f); // the whole sound slowed to half speed, an octave down
         }
+
+        addLayers (random, sound, (Kind) kind);
 
         // Volume: about where the built-in presets on this wavetable sit, a little lower to be safe.
         // (The tests play hundreds of these and check none is too loud or too quiet.)

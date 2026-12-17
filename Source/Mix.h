@@ -15,7 +15,9 @@ namespace Mix
     {
         static const std::set<juce::String> ids { "filterType", "filterSlope", "circuit", "lfoShape", "lfoTarget", "lfoSync",
                                                   "lfoDivision", "lfoRetrigger", "mono", "distOn", "distCircuit", "chorusOn",
-                                                  "delayOn", "delayDivision", "reverbOn", "tapeOn", "halfTimeOn", "halfTimeLength" };
+                                                  "delayOn", "delayDivision", "reverbOn", "tapeOn", "halfTimeOn", "halfTimeLength",
+                                                  "osc2Table", "osc2Pitch", "lfo2Shape", "lfo2Target", "lfo2Sync",
+                                                  "lfo2Division", "phaserOn" };
         return ids;
     }
 
@@ -42,6 +44,13 @@ namespace Mix
             { { "reverbOn", "reverbSize", "reverbDamping", "reverbMix" }, "reverbOn" },
             { { "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss" }, "tapeOn" },
             { { "halfTimeOn", "halfTimeLength" }, "halfTimeOn" },
+            { { "osc2Level", "osc2Table", "osc2Position", "osc2Pitch", "osc2Fine" }, "osc2Level" },
+            { { "pitchEnvAmount", "pitchEnvTime" }, "pitchEnvAmount" },
+            { { "noiseLevel", "noiseColor", "noiseFade" }, "noiseLevel" },
+            { { "velBright" } },
+            { { "lfo2Shape", "lfo2Target", "lfo2Amount", "lfo2Sync", "lfo2Rate", "lfo2Division" }, "lfo2Amount" },
+            { { "phaserOn", "phaserRate", "phaserDepth", "phaserMix" }, "phaserOn" },
+            { { "reverbShimmer" } },
         };
         return all;
     }

@@ -444,7 +444,7 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
     const bool daylight = options.contains ("daylight");
     const float scale = options.contains ("2x") ? 2.0f : 1.0f;
     juce::String page = "simple";
-    for (auto name : { "waves", "advanced", "effects" })
+    for (auto name : { "waves", "layers", "advanced", "effects" })
         if (options.contains (name))
             page = name;
 
@@ -1571,7 +1571,9 @@ int main (int argc, char** argv)
                 listed = listed && ShareCode::order().contains (id);
                 const bool isChoice = dynamic_cast<juce::AudioParameterChoice*> (param) != nullptr
                                    || dynamic_cast<juce::AudioParameterBool*> (param) != nullptr;
-                choicesListed = choicesListed && isChoice == (Mix::choices().count (id) != 0);
+                const bool steps = dynamic_cast<juce::AudioParameterInt*> (param) != nullptr; // whole numbers, like Wave 2's Pitch
+                const bool listedAsChoice = Mix::choices().count (id) != 0;
+                choicesListed = choicesListed && (isChoice ? listedAsChoice : (! listedAsChoice || steps));
             }
         check (listed && ShareCode::order().size() == (int) defaults.size(), "share codes number every control (add new ones to the end of the list)");
         check (choicesListed, "mixing knows which controls are choices or switches");
@@ -3449,6 +3451,248 @@ int main (int argc, char** argv)
             lineOnLineChannel = lineOns == expectedLine;
             check (chordOns == (int) chordNotes (processor.getProgression()).size() && lineOnLineChannel && allOff && player.getPlayingChord() == -1,
                    "Play plays every note of the style and the melody, on time, and lets go of them all at the end");
+        }
+    }
+
+    // ---- 1.12: Wave 2, Pitch Drop, Noise, Touch, LFO 2, Phaser, Shimmer and the safety limiter ----
+    {
+        using Settings = std::vector<Setting>;
+        // Plays one note at the given velocity and returns the left channel.
+        auto play = [] (const Settings& settings, int note, float velocity, float hold, float tail)
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            for (auto& s : settings)
+                setParam (processor, s.first, s.second);
+            std::vector<float> left;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            const int total = (int) ((hold + tail) * (float) testSampleRate), releaseAt = (int) (hold * (float) testSampleRate);
+            for (int start = 0; start < total; start += blockSize)
+            {
+                juce::MidiBuffer midi;
+                if (start == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, note, velocity), 0);
+                if (releaseAt >= start && releaseAt < start + blockSize)
+                    midi.addEvent (juce::MidiMessage::noteOff (1, note), releaseAt - start);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int i = 0; i < blockSize; ++i)
+                    left.push_back (buffer.getSample (0, i));
+            }
+            return left;
+        };
+        auto rmsBetween = [] (const std::vector<float>& s, double from, double to)
+        {
+            double sum = 0.0;
+            const size_t a = (size_t) (from * testSampleRate), b = std::min (s.size(), (size_t) (to * testSampleRate));
+            for (size_t i = a; i < b; ++i)
+                sum += (double) s[i] * s[i];
+            return b > a ? std::sqrt (sum / (double) (b - a)) : 0.0;
+        };
+        auto differenceBetween = [] (const std::vector<float>& x, const std::vector<float>& y, double from, double to)
+        {
+            double sum = 0.0;
+            const size_t a = (size_t) (from * testSampleRate), b = std::min (x.size(), (size_t) (to * testSampleRate));
+            for (size_t i = a; i < b; ++i)
+                sum += ((double) x[i] - y[i]) * ((double) x[i] - y[i]);
+            return b > a ? std::sqrt (sum / (double) (b - a)) : 0.0;
+        };
+        auto finiteAndUnder = [] (const std::vector<float>& s)
+        {
+            bool ok = true;
+            for (float v : s)
+                ok = ok && std::isfinite (v) && std::abs (v) <= LapizAudioProcessor::outputCeiling + 1.0e-5f;
+            return ok;
+        };
+        auto brightnessOf = [] (const std::vector<float>& s, double from, double to)
+        {
+            double sumSq = 0.0, diffSq = 0.0;
+            const size_t a = (size_t) (from * testSampleRate) + 1, b = std::min (s.size(), (size_t) (to * testSampleRate));
+            for (size_t i = a; i < b; ++i)
+            {
+                sumSq += (double) s[i] * s[i];
+                diffSq += ((double) s[i] - s[i - 1]) * ((double) s[i] - s[i - 1]);
+            }
+            return sumSq > 0.0 ? std::sqrt (diffSq / sumSq) : 0.0;
+        };
+
+        // Off means off: their other knobs moved, but each one switched off, the sound is exactly as before 1.12.
+        {
+            const Settings base { { "position", 0.66f }, { "reverbOn", 1.0f }, { "chorusOn", 1.0f } };
+            auto moved = base;
+            for (Setting s : { Setting { "osc2Table", 5.0f }, Setting { "osc2Position", 0.7f }, Setting { "osc2Pitch", 7.0f },
+                               Setting { "osc2Fine", 20.0f }, Setting { "pitchEnvTime", 0.5f }, Setting { "noiseColor", 0.1f },
+                               Setting { "noiseFade", 0.3f }, Setting { "lfo2Target", 3.0f }, Setting { "lfo2Rate", 5.0f },
+                               Setting { "phaserRate", 2.0f }, Setting { "phaserDepth", 1.0f }, Setting { "phaserMix", 1.0f } })
+                moved.push_back (s);
+            const auto plain = play (base, noteA3, 0.8f, 0.5f, 0.5f), withKnobs = play (moved, noteA3, 0.8f, 0.5f, 0.5f);
+            check (plain == withKnobs, "with Wave 2, Pitch Drop, Noise, Touch, LFO 2, Phaser and Shimmer off, a sound plays exactly as before");
+        }
+
+        // Wave 2
+        {
+            const Settings sine { { "position", 0.0f } };
+            const auto alone = play (sine, noteA3, 0.8f, 0.6f, 0.2f);
+            const auto octave = play ({ { "position", 0.0f }, { "osc2Level", 1.0f }, { "osc2Pitch", 12.0f } }, noteA3, 0.8f, 0.6f, 0.2f);
+            const auto crushed = play ({ { "position", 0.0f }, { "osc2Level", 1.0f }, { "osc2Table", 7.0f }, { "osc2Position", 1.0f } },
+                                       noteA3, 0.8f, 0.6f, 0.2f);
+            const double level = rmsBetween (octave, 0.1, 0.5) / rmsBetween (alone, 0.1, 0.5);
+            check (finiteAndUnder (octave) && level > 0.7 && level < 1.4,
+                   "Wave 2 layers a second wave, and the two together are about as loud as one (" + juce::String (level, 2) + "x)");
+            const double lift = brightnessOf (octave, 0.1, 0.5) / brightnessOf (alone, 0.1, 0.5);
+            check (lift > 1.4, "Wave 2 an octave up adds the higher pitch (" + juce::String (lift, 2) + "x as bright; 1.58x expected)");
+            check (brightnessOf (crushed, 0.1, 0.5) > 2.0 * brightnessOf (alone, 0.1, 0.5), "Wave 2 can play another built-in table");
+        }
+
+        // Pitch Drop: starts an octave up and lands on the key.
+        {
+            const auto drop = renderWheels ({ { "pitchEnvAmount", 12.0f }, { "pitchEnvTime", 0.4f } }, noteA3, 0.8f, 2, 0,
+                                            [] (int, juce::MidiBuffer&) {});
+            const double early = frequencyBetween (drop, 0.0, 0.03), late = frequencyBetween (drop, 0.5, 0.75);
+            check (early > 380.0 && std::abs (late - 220.0) < 2.0,
+                   "Pitch Drop starts the note higher and lands on its key (" + juce::String (early, 0) + " Hz, then "
+                       + juce::String (late, 1) + " Hz)");
+        }
+
+        // Noise
+        {
+            const Settings sine { { "position", 0.0f } };
+            const auto plain = play (sine, noteA3, 0.8f, 0.6f, 0.2f);
+            const auto held = play ({ { "position", 0.0f }, { "noiseLevel", 0.5f } }, noteA3, 0.8f, 0.6f, 0.2f);
+            const auto chiff = play ({ { "position", 0.0f }, { "noiseLevel", 0.5f }, { "noiseFade", 0.05f } }, noteA3, 0.8f, 0.6f, 0.2f);
+            check (finiteAndUnder (held) && brightnessOf (held, 0.1, 0.5) > 2.0 * brightnessOf (plain, 0.1, 0.5),
+                   "Noise adds breath and air to the note");
+            const double start = differenceBetween (chiff, plain, 0.0, 0.03), later = differenceBetween (chiff, plain, 0.2, 0.5);
+            check (start > 0.003 && later < 1.0e-4, "Noise with a short Fade is only a chiff at the start of the note (" + juce::String (start, 4)
+                                                       + " at the start, " + juce::String (later, 6) + " later)");
+        }
+
+        // Touch
+        {
+            const Settings touchy { { "position", 0.66f }, { "cutoff", 800.0f }, { "velBright", 1.0f } },
+                           plain { { "position", 0.66f }, { "cutoff", 800.0f } };
+            const double hard = brightnessOf (play (touchy, noteA3, 1.0f, 0.5f, 0.1f), 0.1, 0.45);
+            const double soft = brightnessOf (play (touchy, noteA3, 0.3f, 0.5f, 0.1f), 0.1, 0.45);
+            const double hardPlain = brightnessOf (play (plain, noteA3, 1.0f, 0.5f, 0.1f), 0.1, 0.45);
+            const double softPlain = brightnessOf (play (plain, noteA3, 0.3f, 0.5f, 0.1f), 0.1, 0.45);
+            check (hard > 1.3 * soft && std::abs (hardPlain - softPlain) < 0.02 * hardPlain,
+                   "Touch makes harder notes brighter, and does nothing when it's off (" + juce::String (hard / soft, 2) + "x; off "
+                       + juce::String (hardPlain / softPlain, 3) + "x)");
+        }
+
+        // LFO 2: a tremolo, even with LFO 1 busy elsewhere.
+        {
+            const auto wobbly = play ({ { "position", 0.0f }, { "lfo2Target", 2.0f }, { "lfo2Amount", 1.0f }, { "lfo2Sync", 0.0f },
+                                        { "lfo2Rate", 4.0f }, { "lfoTarget", 1.0f }, { "lfoAmount", 0.3f } },
+                                      noteA3, 0.8f, 1.2f, 0.1f);
+            double quietest = 1.0e9, loudest = 0.0;
+            for (double t = 0.2; t < 1.1; t += 0.02)
+            {
+                const double r = rmsBetween (wobbly, t, t + 0.02);
+                quietest = std::min (quietest, r);
+                loudest = std::max (loudest, r);
+            }
+            check (loudest > 3.0 * quietest, "LFO 2 moves its own control (a tremolo here), next to LFO 1");
+        }
+
+        // Phaser
+        {
+            const Settings saw { { "position", 0.66f } };
+            const auto dry = play (saw, noteA3, 0.8f, 0.8f, 0.2f);
+            const auto phased = play ({ { "position", 0.66f }, { "phaserOn", 1.0f } }, noteA3, 0.8f, 0.8f, 0.2f);
+            const double level = rmsBetween (phased, 0.1, 0.7) / rmsBetween (dry, 0.1, 0.7);
+            check (finiteAndUnder (phased) && differenceBetween (phased, dry, 0.1, 0.7) > 0.02 && level > 0.5 && level < 1.5,
+                   "the Phaser sweeps the sound without making it much louder or quieter (" + juce::String (level, 2) + "x)");
+        }
+
+        // Shimmer: a brighter tail that still dies away.
+        {
+            const Settings hall { { "position", 0.0f }, { "reverbOn", 1.0f }, { "reverbSize", 0.95f }, { "reverbMix", 0.6f } };
+            auto shimmering = hall;
+            shimmering.push_back ({ "reverbShimmer", 1.0f });
+            const auto plain = play (hall, noteA3, 0.5f, 0.5f, 9.0f), shimmer = play (shimmering, noteA3, 0.5f, 0.5f, 9.0f);
+            const double tailBright = brightnessOf (shimmer, 1.0, 2.0), plainBright = brightnessOf (plain, 1.0, 2.0);
+            const double soon = rmsBetween (shimmer, 1.0, 1.5), last = rmsBetween (shimmer, 9.0, 9.5);
+            check (finiteAndUnder (shimmer) && tailBright > 1.3 * plainBright,
+                   "Shimmer makes the reverb's tail ring an octave higher (" + juce::String (tailBright / plainBright, 2) + "x as bright)");
+            check (last < 0.25 * soon, "a shimmering tail dies away instead of building up (" + juce::String (last / juce::jmax (1.0e-9, soon), 3) + ")");
+        }
+
+        // The safety limiter: the loudest sound LAPiZ can make stays under the ceiling.
+        {
+            LapizAudioProcessor processor;
+            processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
+            processor.prepareToPlay (testSampleRate, blockSize);
+            for (Setting s : { Setting { "volume", 1.0f }, Setting { "unisonVoices", 8.0f }, Setting { "osc2Level", 1.0f },
+                               Setting { "sub", 1.0f }, Setting { "position", 0.66f },
+                               Setting { "noiseLevel", 1.0f },
+                               Setting { "pitchEnvAmount", 48.0f }, Setting { "reverbOn", 1.0f }, Setting { "reverbMix", 1.0f },
+                               Setting { "reverbShimmer", 1.0f }, Setting { "delayOn", 1.0f }, Setting { "delayFeedback", 0.9f },
+                               Setting { "delayMix", 1.0f } })
+                setParam (processor, s.first, s.second);
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            float peak = 0.0f;
+            bool finite = true;
+            for (int b = 0; b < (int) (3.0 * testSampleRate) / blockSize; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    for (int note : { 36, 43, 48, 52, 55, 60, 64, 67 })
+                        midi.addEvent (juce::MidiMessage::noteOn (1, note, 1.0f), 0);
+                buffer.clear();
+                processor.processBlock (buffer, midi);
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < blockSize; ++i)
+                    {
+                        const float v = buffer.getSample (c, i);
+                        finite = finite && std::isfinite (v);
+                        peak = std::max (peak, std::abs (v));
+                    }
+            }
+            // (Without the limiter this goes well over 1: the peak landing right at the ceiling shows it was needed.)
+            check (finite && peak <= LapizAudioProcessor::outputCeiling + 1.0e-5f && peak > 0.9f,
+                   "the safety limiter keeps even the loudest sound under " + juce::String (LapizAudioProcessor::outputCeiling, 3)
+                       + " (peak " + juce::String (peak, 3) + ")");
+        }
+
+        // The die uses all of it, and every roll still plays safely.
+        {
+            int layered = 0, dropped = 0, noisy = 0, touched = 0, lfo2 = 0, phased = 0, shimmered = 0;
+            for (int seed = 1; seed <= 400; ++seed)
+            {
+                juce::Random random (seed);
+                const auto sound = Surprise::make (random);
+                for (auto& [id, value] : sound.settings)
+                {
+                    layered += id == "osc2Level" ? 1 : 0;
+                    dropped += id == "pitchEnvAmount" ? 1 : 0;
+                    noisy += id == "noiseLevel" ? 1 : 0;
+                    touched += id == "velBright" ? 1 : 0;
+                    lfo2 += id == "lfo2Amount" ? 1 : 0;
+                    phased += id == "phaserOn" ? 1 : 0;
+                    shimmered += id == "reverbShimmer" ? 1 : 0;
+                }
+            }
+            check (layered > 40 && dropped > 15 && noisy > 40 && touched > 30 && lfo2 > 30 && phased > 20 && shimmered > 30,
+                   "the die uses the new sounds in its rolls (of 400: " + juce::String (layered) + " Wave 2, " + juce::String (dropped)
+                       + " Pitch Drop, " + juce::String (noisy) + " Noise, " + juce::String (touched) + " Touch, " + juce::String (lfo2)
+                       + " LFO 2, " + juce::String (phased) + " Phaser, " + juce::String (shimmered) + " Shimmer)");
+        }
+
+        // Share codes carry the new controls.
+        {
+            LapizAudioProcessor from, to;
+            for (Setting s : { Setting { "osc2Level", 0.6f }, Setting { "osc2Table", 3.0f }, Setting { "osc2Pitch", 7.0f },
+                               Setting { "pitchEnvAmount", 18.0f }, Setting { "noiseLevel", 0.3f }, Setting { "lfo2Amount", 0.4f },
+                               Setting { "phaserOn", 1.0f }, Setting { "reverbShimmer", 0.5f }, Setting { "velBright", 0.5f } })
+                setParam (from, s.first, s.second);
+            const bool loaded = to.loadShareCode (from.getShareCode());
+            bool same = true;
+            for (auto* id : { "osc2Level", "osc2Table", "osc2Pitch", "pitchEnvAmount", "noiseLevel", "lfo2Amount", "phaserOn",
+                              "reverbShimmer", "velBright" })
+                same = same && std::abs (from.getState().getParameter (id)->getValue() - to.getState().getParameter (id)->getValue()) < 1.0e-3f;
+            check (loaded && same, "a share code carries Wave 2, Pitch Drop, Noise, Touch, LFO 2, the Phaser and Shimmer");
         }
     }
 

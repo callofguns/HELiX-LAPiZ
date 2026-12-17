@@ -98,12 +98,13 @@ the website changes for that release:
 - any text, screenshots or sections about what the release adds or changes.
 - the tab screenshots in `docs/images/`, redrawn from the release's code so they show what people
   will get. Build `LapizTests` and run, for each tab:
-  `LapizTests --window docs/images/<tab>.png <tab> 2x` (tabs: simple, waves, advanced, effects, and
+  `LapizTests --window docs/images/<tab>.png <tab> 2x` (tabs: simple, waves, layers, advanced, effects, and
   `play` for the Play view, `chords` for the Chords view; add `daylight` for the light look, `preset=<name>` to load a sound). They're
   2x pictures of the 1000x684 window (since 1.8), so the `<img>` in `docs/index.html` uses
   `width="1000" height="684"`.
   Since 1.9 the Edit view is called **Advanced** and its tabs are Main, Waves, Movement and Effects; the
-  `simple` and `advanced` names above (and the image files) are the Main and Movement tabs.
+  `simple` and `advanced` names above (and the image files) are the Main and Movement tabs. Since 1.12 there's a
+  fifth tab, **Layers** (`layers`), between Waves and Movement.
 
 The owner merges it and then creates the GitHub release. Website-only changes that aren't about an
 unreleased version (a typo, a layout fix, accessibility) can go out any time.

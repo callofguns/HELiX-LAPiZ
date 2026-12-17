@@ -47,6 +47,22 @@ LapizAudioProcessor::LapizAudioProcessor()
     voiceParams.mono = parameters.getRawParameterValue ("mono");
     voiceParams.sub = parameters.getRawParameterValue ("sub");
     voiceParams.lastNote = &lastNotePlayed;
+    voiceParams.osc2Level = parameters.getRawParameterValue ("osc2Level");
+    voiceParams.osc2Position = parameters.getRawParameterValue ("osc2Position");
+    voiceParams.osc2Pitch = parameters.getRawParameterValue ("osc2Pitch");
+    voiceParams.osc2Fine = parameters.getRawParameterValue ("osc2Fine");
+    voiceParams.table2 = &blockTable2;
+    voiceParams.pitchEnvAmount = parameters.getRawParameterValue ("pitchEnvAmount");
+    voiceParams.pitchEnvTime = parameters.getRawParameterValue ("pitchEnvTime");
+    voiceParams.noiseLevel = parameters.getRawParameterValue ("noiseLevel");
+    voiceParams.noiseColor = parameters.getRawParameterValue ("noiseColor");
+    voiceParams.noiseFade = parameters.getRawParameterValue ("noiseFade");
+    voiceParams.velBright = parameters.getRawParameterValue ("velBright");
+    voiceParams.lfo2Shape = parameters.getRawParameterValue ("lfo2Shape");
+    voiceParams.lfo2Target = parameters.getRawParameterValue ("lfo2Target");
+    voiceParams.lfo2Amount = parameters.getRawParameterValue ("lfo2Amount");
+    voiceParams.lfo2Clock = &lfo2Clock;
+    parameters.addParameterListener ("osc2Table", this);
     wheels.bendRange.store (Settings::loadBendRange());
     wheels.modTarget.store ((float) Settings::loadModTarget());
     voiceParams.table = &blockTable;
@@ -62,6 +78,11 @@ LapizAudioProcessor::LapizAudioProcessor()
                      raw ("tapeOn"), raw ("tapeWarmth"), raw ("tapeWobble"), raw ("tapeHiss"),
                      raw ("halfTimeOn"), raw ("halfTimeLength") };
     effectParams.distCircuit = raw ("distCircuit");
+    effectParams.phaserOn = raw ("phaserOn");
+    effectParams.phaserRate = raw ("phaserRate");
+    effectParams.phaserDepth = raw ("phaserDepth");
+    effectParams.phaserMix = raw ("phaserMix");
+    effectParams.reverbShimmer = raw ("reverbShimmer");
 
     synth.addSound (new LapizSound());
 }
@@ -205,6 +226,52 @@ juce::AudioProcessorValueTreeState::ParameterLayout LapizAudioProcessor::createP
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "halfTimeLength", 1 }, "Half Time Length",
                                                               halfTimeLengths, Effects::defaultHalfTimeLength));
 
+    // ---- Added in 1.12 (the Layers tab, the Phaser and Shimmer). Each starts off or neutral, so every sound made
+    // before them plays exactly as it did. They go last, so a host's list of controls keeps its old order. ----
+
+    // Wave 2: a second oscillator layered on the first, with its own table, wave shape and tuning. Off at Level 0.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "osc2Level", 1 }, "Wave 2 Level", Range (0.0f, 1.0f), 0.0f));
+    juce::StringArray osc2Tables { "Same as Wave 1" };
+    for (auto& info : FactoryTables::list)
+        osc2Tables.add (info.name);
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "osc2Table", 1 }, "Wave 2 Table", osc2Tables, 0));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "osc2Position", 1 }, "Wave 2 Position", Range (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "osc2Pitch", 1 }, "Wave 2 Pitch", -24, 24, 0));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "osc2Fine", 1 }, "Wave 2 Fine", Range (-50.0f, 50.0f), 0.0f));
+
+    // Pitch Drop (pitch envelope): each note starts this many semitones away and slides to its key over the Time.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "pitchEnvAmount", 1 }, "Pitch Drop Amount", Range (-48.0f, 48.0f), 0.0f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "pitchEnvTime", 1 }, "Pitch Drop Time",
+                                         Range (0.005f, 2.0f, 0.0f, 0.4f), 0.15f));
+
+    // Noise: breath and air, mixed in before the filter. Fade 0 keeps it for the whole note.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "noiseLevel", 1 }, "Noise Level", Range (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "noiseColor", 1 }, "Noise Color", Range (0.0f, 1.0f), 0.6f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "noiseFade", 1 }, "Noise Fade", Range (0.0f, 2.0f, 0.0f, 0.5f), 0.0f));
+
+    // Touch: how much harder playing opens the filter.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "velBright", 1 }, "Touch Brightness", Range (0.0f, 1.0f), 0.0f));
+
+    // LFO 2: a second movement, always running with the song (it never restarts on each note).
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lfo2Shape", 1 }, "LFO 2 Shape", shapes, 0));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lfo2Target", 1 }, "LFO 2 Target", targets, 1));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "lfo2Amount", 1 }, "LFO 2 Amount", Range (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lfo2Sync", 1 }, "LFO 2 Tempo Sync", true));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "lfo2Rate", 1 }, "LFO 2 Rate", rateRange, 0.5f));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lfo2Division", 1 }, "LFO 2 Sync Rate",
+                                                              divisions, 1)); // a whole bar: slow next to LFO 1
+
+    // Phaser: a sweeping, swirling notch, between the Chorus and the Delay.
+    onSwitch ("phaserOn", "Phaser On");
+    Range phaserRateRange (0.05f, 5.0f);
+    phaserRateRange.setSkewForCentre (0.6f);
+    layout.add (std::make_unique<Param> (juce::ParameterID { "phaserRate", 1 }, "Phaser Rate", phaserRateRange, 0.3f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "phaserDepth", 1 }, "Phaser Depth", Range (0.0f, 1.0f), 0.6f));
+    layout.add (std::make_unique<Param> (juce::ParameterID { "phaserMix", 1 }, "Phaser Mix", Range (0.0f, 1.0f), 0.5f));
+
+    // Shimmer: the reverb's tail rises an octave as it rings. 0 is the plain reverb.
+    layout.add (std::make_unique<Param> (juce::ParameterID { "reverbShimmer", 1 }, "Reverb Shimmer", Range (0.0f, 1.0f), 0.0f));
+
     return layout;
 }
 
@@ -217,7 +284,73 @@ void LapizAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lowCutFilter.prepare ({ sampleRate, (juce::uint32) samplesPerBlock, 2 });
     lowCutFilter.setType (juce::dsp::StateVariableTPTFilterType::highpass);
     lowCutFilter.reset();
+    limiterEnvelope = 0.0f;
     setLatencySamples (effects.getLatencySamples());
+}
+
+// LFO 2's clock: like LFO 1's (locked to the song while it plays, in tempo mode), but never restarted by a note.
+void LapizAudioProcessor::advanceLfo2Clock (int numSamples)
+{
+    const double sampleRate = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+    double cyclesPerSample;
+
+    if (parameters.getRawParameterValue ("lfo2Sync")->load() > 0.5f)
+    {
+        const int division = juce::jlimit (0, (int) Lfo::divisions.size() - 1,
+                                           (int) parameters.getRawParameterValue ("lfo2Division")->load());
+        const double beatsPerCycle = Lfo::divisions[(size_t) division].beats;
+        cyclesPerSample = bpm / 60.0 / beatsPerCycle / sampleRate;
+        if (songBeats >= 0.0)
+            lfo2Cycles = songBeats / beatsPerCycle;
+    }
+    else
+    {
+        cyclesPerSample = parameters.getRawParameterValue ("lfo2Rate")->load() / sampleRate;
+    }
+
+    lfo2Clock.cyclesAtBlockStart = lfo2Cycles;
+    lfo2Clock.cyclesPerSample = cyclesPerSample;
+    live.lfo2Cycles.store (lfo2Cycles);
+    lfo2Cycles = std::fmod (lfo2Cycles + (double) numSamples * cyclesPerSample, 1048576.0);
+}
+
+// The safety limiter: the very last thing before the sound leaves LAPiZ. It follows the loudest peak and turns the
+// sound down just enough that nothing goes over outputCeiling, then lets go over about 80 ms. Sounds that stay
+// under the ceiling (nearly all of them) pass through untouched. If something ever went wrong and made a broken
+// number, the block goes silent and everything restarts clean, instead of a blast of noise.
+void LapizAudioProcessor::applySafetyLimiter (juce::AudioBuffer<float>& buffer)
+{
+    const int channels = buffer.getNumChannels(), numSamples = buffer.getNumSamples();
+    if (channels == 0)
+        return;
+
+    const float release = (float) std::exp (-1.0 / (limiterReleaseSeconds * (getSampleRate() > 0.0 ? getSampleRate() : 44100.0)));
+    auto* const* data = buffer.getArrayOfWritePointers();
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float peak = 0.0f;
+        for (int c = 0; c < channels; ++c)
+            peak = juce::jmax (peak, std::abs (data[c][i]));
+
+        if (! std::isfinite (peak))
+        {
+            buffer.clear();
+            effects.reset();
+            lowCutFilter.reset();
+            synth.allNotesOff (0, false);
+            limiterEnvelope = 0.0f;
+            return;
+        }
+
+        limiterEnvelope = juce::jmax (peak, limiterEnvelope * release);
+        if (limiterEnvelope > outputCeiling)
+        {
+            const float gain = outputCeiling / limiterEnvelope;
+            for (int c = 0; c < channels; ++c)
+                data[c][i] *= gain;
+        }
+    }
 }
 
 // Sets the shared LFO's speed and position for the coming block.
@@ -333,7 +466,9 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     inBlock.store (true);
     blockTable = audioTable.load();
 
+    blockTable2 = audioTable2.load();
     advanceLfoClock (buffer.getNumSamples());
+    advanceLfo2Clock (buffer.getNumSamples());
     readWheels (midi);
     songTempo.store (bpm);
     chordPlayer.process (midi, buffer.getNumSamples(), getSampleRate(), bpm); // before the piano, so its keys light up
@@ -345,6 +480,7 @@ void LapizAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     analogSaturator.process (buffer, parameters.getRawParameterValue ("analog")->load());
     effects.process (buffer, effectParams, bpm, songBeats);
     buffer.applyGain (parameters.getRawParameterValue ("volume")->load());
+    applySafetyLimiter (buffer);
 
     inBlock.store (false);
 }
@@ -472,8 +608,41 @@ void LapizAudioProcessor::installTable (std::shared_ptr<const Wavetable> newTabl
     sendChangeMessage();
 }
 
+void LapizAudioProcessor::parameterChanged (const juce::String& parameterID, float)
+{
+    if (parameterID != "osc2Table")
+        return;
+
+    // Making a table takes a moment, so it's never done on the audio thread (a host automating the choice):
+    // the timer picks it up instead.
+    auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+    if (messages == nullptr || messages->isThisTheMessageThread())
+        updateLayerTable();
+    else
+        layerTableWanted.store (true);
+}
+
+void LapizAudioProcessor::updateLayerTable()
+{
+    layerTableWanted.store (false);
+    const int choice = juce::roundToInt (parameters.getRawParameterValue ("osc2Table")->load());
+    if (choice <= 0 || choice > (int) layerTables.size())
+    {
+        audioTable2.store (nullptr);
+        return;
+    }
+
+    auto& slot = layerTables[(size_t) (choice - 1)];
+    if (slot == nullptr)
+        slot = std::make_unique<const Wavetable> (FactoryTables::make (choice - 1));
+    audioTable2.store (slot.get());
+}
+
 void LapizAudioProcessor::timerCallback()
 {
+    if (layerTableWanted.load())
+        updateLayerTable();
+
     // If the audio thread is not inside a block now, it can't still hold an old table:
     // the next block will read the new one.
     const juce::ScopedLock lock (tableLock);
@@ -852,7 +1021,8 @@ std::vector<float> LapizAudioProcessor::fingerprint (const Surprise::Sound& soun
         { "filterType", 0.7f }, { "cutoff", 1.0f }, { "resonance", 0.5f }, { "circuit", 0.5f }, { "fenvAmount", 0.5f },
         { "lfoTarget", 0.3f }, { "lfoAmount", 0.5f }, { "unisonVoices", 0.7f }, { "unisonDetune", 0.3f }, { "analog", 0.2f },
         { "sub", 0.3f }, { "mono", 0.5f }, { "chorusOn", 0.4f }, { "delayOn", 0.5f }, { "reverbOn", 0.3f }, { "distOn", 0.5f },
-        { "tapeOn", 0.3f }, { "halfTimeOn", 0.5f }, { "lowCut", 0.3f } };
+        { "tapeOn", 0.3f }, { "halfTimeOn", 0.5f }, { "lowCut", 0.3f }, { "osc2Level", 0.5f }, { "noiseLevel", 0.4f },
+        { "pitchEnvAmount", 0.6f }, { "lfo2Amount", 0.3f }, { "phaserOn", 0.4f }, { "reverbShimmer", 0.4f } };
     std::vector<float> print;
     for (auto& [id, weight] : features)
     {
