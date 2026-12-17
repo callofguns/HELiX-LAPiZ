@@ -241,7 +241,7 @@ footer .wrap { display: grid; gap: 8px; }
         <h1 class="wordmark" aria-label="LAPiZ">LAP<span class="i">i</span>Z</h1>
         <p class="tagline">An infinite analog synth plugin</p>
         <p class="facts">Roll the die and LAPiZ makes a brand-new sound, every time. Plain-English controls tell you what every knob does.</p>
-        <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.11.</p>
+        <p class="facts">VST3 for Windows. $9.99 once, and it keeps itself up to date. Version 1.12.</p>
         <div class="actions">
           <a class="button" href="download.html" data-goatcounter-click="buy-hero" data-goatcounter-title="Buy button (top)">Buy LAPiZ</a>
           <a class="quiet-link" href="#install">How to install</a>
@@ -266,6 +266,7 @@ footer .wrap { display: grid; gap: 8px; }
       <div class="section-head">
         <h2>Infinite sounds, one click away</h2>
         <p class="lede">Click <b>Roll a new sound</b> and LAPiZ builds a brand-new sound from scratch, with every setting picked to sound warm and musical. Click again and it's another. There's no end to them, so you never run out of presets. Pick what to roll (anything, or just pads, plucks, keys, bells, leads, basses, arps or textures), use the arrows to go back to a roll you liked, and click the star to keep it: it's saved and added to your favorites in one click. Found a filter or a wave you love? Click the padlock to keep it, and the die rolls everything else around it.</p>
+        <p class="lede">The die never repeats itself: about a third of rolls grow a wavetable no other sound has, and it steers away from what you just heard. Like two sounds? <b>Mix</b> them into a new one that sits between the two, or <b>Vary</b> the one you have. And every sound can be shared as one line of text: copy its <b>sound code</b> into a message or a video description, and anyone with LAPiZ pastes it and gets the exact same sound.</p>
         <p class="lede">Prefer to start from something? There are <b>159 built-in sounds</b> too, from pads and textures to sliding leads, wobble basses, vintage ladder basses and squelchy acid lines. Pick one from the library on the Play screen, change anything you like, and save your version. Your presets live in Documents\LAPiZ\Presets and show up in every project.</p>
       </div>
       <figure class="demo-video">
@@ -315,6 +316,7 @@ footer .wrap { display: grid; gap: 8px; }
           <dl>
             <div><span class="knob" style="--v: 0.35" aria-hidden="true"></span><dt>Wave Shape</dt><dd>Wavetable Position</dd></div>
             <div><span class="knob" style="--v: 0.6" aria-hidden="true"></span><dt>Copies</dt><dd>Unison Voices</dd></div>
+            <div><span class="knob" style="--v: 0.5" aria-hidden="true"></span><dt>Wave 2</dt><dd>Second oscillator</dd></div>
             <div><span class="knob" style="--v: 0.4" aria-hidden="true"></span><dt>Sub</dt><dd>Sub Oscillator</dd></div>
             <div><span class="knob" style="--v: 0.3" aria-hidden="true"></span><dt>Glide</dt><dd>Portamento</dd></div>
           </dl>
@@ -347,6 +349,7 @@ footer .wrap { display: grid; gap: 8px; }
           <h3>Effects<small>After the synth</small></h3>
           <dl>
             <div><span class="knob" style="--v: 0.3" aria-hidden="true"></span><dt>Distortion</dt><dd>Crunch and warmth</dd></div>
+            <div><span class="knob" style="--v: 0.55" aria-hidden="true"></span><dt>Phaser</dt><dd>Sweeping swirl</dd></div>
             <div><span class="knob" style="--v: 0.45" aria-hidden="true"></span><dt>Delay</dt><dd>Echoes in time</dd></div>
             <div><span class="knob" style="--v: 0.65" aria-hidden="true"></span><dt>Reverb</dt><dd>A room or a hall</dd></div>
             <div><span class="knob" style="--v: 0.5" aria-hidden="true"></span><dt>Tape</dt><dd>Tape machine</dd></div>
@@ -361,12 +364,13 @@ footer .wrap { display: grid; gap: 8px; }
     <div class="wrap">
       <div class="section-head">
         <h2>Pick a sound, or dig in</h2>
-        <p class="lede">LAPiZ opens on Play: a library of sounds on the left, the sound you're playing in the middle, and a row of quick controls. Chords has the progression generator (above). Click Advanced for the full synth on four tabs: Main, Waves, Movement and Effects. A piano runs along the bottom of both, so you can play LAPiZ with the mouse even without a MIDI keyboard, and see the notes FL Studio is playing. Two wheels beside it bend the pitch and add vibrato, or open the filter, or move the wave, just like the wheels on a MIDI keyboard. Make the window any size you like, from 75 % to 200 %.</p>
+        <p class="lede">LAPiZ opens on Play: a library of sounds on the left, the sound you're playing in the middle, and a row of quick controls. Chords has the progression generator (above). Click Advanced for the full synth on five tabs: Main, Waves, Layers, Movement and Effects. A piano runs along the bottom of both, so you can play LAPiZ with the mouse even without a MIDI keyboard, and see the notes FL Studio is playing. Two wheels beside it bend the pitch and add vibrato, or open the filter, or move the wave, just like the wheels on a MIDI keyboard. Make the window any size you like, from 75 % to 200 %.</p>
       </div>
       <div class="tabbar" role="tablist" aria-label="LAPiZ views">
         <button role="tab" id="tab-play" aria-controls="panel" aria-selected="true" data-tab="play">Play</button>
         <button role="tab" id="tab-simple" aria-controls="panel" aria-selected="false" data-tab="simple">Main</button>
         <button role="tab" id="tab-waves" aria-controls="panel" aria-selected="false" data-tab="waves">Waves</button>
+        <button role="tab" id="tab-layers" aria-controls="panel" aria-selected="false" data-tab="layers">Layers</button>
         <button role="tab" id="tab-advanced" aria-controls="panel" aria-selected="false" data-tab="advanced">Movement</button>
         <button role="tab" id="tab-effects" aria-controls="panel" aria-selected="false" data-tab="effects">Effects</button>
       </div>
@@ -409,7 +413,7 @@ footer .wrap { display: grid; gap: 8px; }
         <p class="lede">LAPiZ runs on 64-bit Windows in FL Studio or any other music software that loads VST3 plugins.</p>
       </div>
       <ol class="steps">
-        <li><p>Buy LAPiZ ($9.99) on the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>. Right after paying, you can download <b>LAPiZ-1.11.0-setup.exe</b>.</p></li>
+        <li><p>Buy LAPiZ ($9.99) on the <a href="download.html" data-goatcounter-click="download-install" data-goatcounter-title="Download link (install steps)">download page</a>. Right after paying, you can download <b>LAPiZ-1.12.0-setup.exe</b>.</p></li>
         <li><p>Run it. Windows may warn that the app is from an unknown publisher, because LAPiZ isn't code-signed yet. Click <b>More info</b>, then <b>Run anyway</b>.</p></li>
         <li><p>In FL Studio, open <b>Options &gt; Manage plugins</b> and click <b>Find installed plugins</b>.</p></li>
         <li><p>Find LAPiZ in the list (made by HELiX) and click its star. It now shows up in the plugin browser and the Channel Rack's + menu.</p></li>
@@ -555,7 +559,8 @@ footer .wrap { display: grid; gap: 8px; }
     play: {
       img: "images/play.png",
       text: "Where LAPiZ opens: roll a brand-new sound or find one in the library, then shape it with a few controls. Everything else is one click away under Advanced.",
-      points: ["Roll a new sound: pick what to roll, go back to earlier rolls, star one to keep it", "The padlock keeps the parts of a sound you like while the die rolls the rest", "Search, a grid of categories, Favorites, Recent and your own presets", "Attack and Release beside the live wavetable",
+      points: ["Roll a new sound: pick what to roll, go back to earlier rolls, star one to keep it", "The padlock keeps the parts of a sound you like while the die rolls the rest",
+               "Mix two sounds into a new one, or share a sound as one line of text", "Click a sound in the library and it plays a note right away", "Search, a grid of categories, Favorites, Recent and your own presets", "Attack and Release beside the live wavetable",
                "Quick controls: Wave Shape, Half Time, Movement, Filter, Reverb and Tape", "Filter with a High Pass, a Low Pass and a steeper Slope"]
     },
     simple: {
@@ -568,6 +573,12 @@ footer .wrap { display: grid; gap: 8px; }
       text: "Draw your own wavetable with the mouse. Draw a few keyframes and LAPiZ blends smoothly between them as you turn Wave Shape.",
       points: ["Freehand and straight-line drawing, with a snap grid", "Undo and redo, or start from a sine, triangle, saw or square", "Save as a .wav file that Serum and other synths can load"]
     },
+    layers: {
+      img: "images/layers.png",
+      text: "More sound on top of the main wave, and more ways for it to move: a second wave, a swoop in pitch, breath and air, a touch that follows how hard you play, and a second movement.",
+      points: ["Wave 2: a second wave with its own wavetable, shape and tuning, for wide detuned or octave-stacked sounds", "Pitch Drop: notes start higher or lower and swoop in, for kicks, zaps and 808 slides",
+               "Touch: play harder and the sound gets brighter", "Noise: breath and air for the whole note, or a short chiff at its start", "LFO 2: a second movement for another control, in time with your song"]
+    },
     advanced: {
       img: "images/advanced.png",
       text: "Make the sound move and grow: sweep the filter on every note, add a repeating movement, stack detuned copies for a thick, wide sound, and add weight and slides.",
@@ -576,8 +587,9 @@ footer .wrap { display: grid; gap: 8px; }
     },
     effects: {
       img: "images/effects.png",
-      text: "Five effects after the synth, in a fixed order: Distortion, Chorus, Delay, Reverb and Tape, each with a power switch and three knobs. Below them, one switch puts everything in Half Time.",
-      points: ["Distortion with Drive, Tone and Mix: Soft, or Overdrive that keeps the lows clean", "Delay: ping-pong echoes locked to your song's tempo", "Reverb from a small room to a big hall",
+      text: "Six effects after the synth, in a fixed order: Distortion, Chorus, Phaser, Delay, Reverb and Tape, each with a power switch. Below them, one switch puts everything in Half Time. A safety limiter at the very end keeps LAPiZ from ever clipping.",
+      points: ["Distortion with Drive, Tone and Mix: Soft, or Overdrive that keeps the lows clean", "Phaser: a slow, sweeping swirl", "Delay: ping-pong echoes locked to your song's tempo",
+               "Reverb from a small room to a big hall, with Shimmer to make its tail ring an octave higher",
                "Tape: Warmth, Wobble and Hiss, as if it were recorded to tape", "Half Time: everything at half speed, an octave lower, in time with the song"]
     }
   };
