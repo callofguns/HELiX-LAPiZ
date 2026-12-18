@@ -14,6 +14,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
       presetBar (p),
       simplePage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       wavesPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
+      layersPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       advancedPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       effectsPage (p, [this] (juce::Component& c, const juce::String& text) { registerHelp (c, text); }),
       library (p),
@@ -35,9 +36,9 @@ LapizView::LapizView (LapizAudioProcessor& p)
         addAndMakeVisible (highlight);
     }
     viewHighlight.setButtons ({ &playButton, &chordsButton, &editButton });
-    tabHighlight.setButtons ({ &simpleTab, &wavesTab, &advancedTab, &effectsTab });
+    tabHighlight.setButtons ({ &simpleTab, &wavesTab, &layersTab, &advancedTab, &effectsTab });
 
-    for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
+    for (auto* tab : { &simpleTab, &wavesTab, &layersTab, &advancedTab, &effectsTab })
     {
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1001);
@@ -55,10 +56,11 @@ LapizView::LapizView (LapizAudioProcessor& p)
     editButton.onClick = [this] { showView (View::advanced); };
     registerHelp (playButton, "Play: pick a sound from the library and shape it with the main controls.");
     registerHelp (chordsButton, "Chords: roll chord progressions in any key and mood, hear them on LAPiZ, and drag them into FL Studio as MIDI.");
-    registerHelp (editButton, "Advanced: the full synth, every control on four tabs (Main, Waves, Movement, Effects).");
+    registerHelp (editButton, "Advanced: the full synth, every control on five tabs (Main, Waves, Layers, Movement, Effects).");
 
     simpleTab.onClick   = [this] { showPage (Page::simple); };
     wavesTab.onClick    = [this] { showPage (Page::waves); };
+    layersTab.onClick   = [this] { showPage (Page::layers); };
     advancedTab.onClick = [this] { showPage (Page::advanced); };
     effectsTab.onClick  = [this] { showPage (Page::effects); };
 
@@ -79,6 +81,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
 
     addChildComponent (simplePage);
     addChildComponent (wavesPage);
+    addChildComponent (layersPage);
     addChildComponent (advancedPage);
     addChildComponent (effectsPage);
     addChildComponent (library);
@@ -109,7 +112,7 @@ LapizView::LapizView (LapizAudioProcessor& p)
                             "Notes from FL Studio light up here too. Middle C is C5, as in FL Studio.");
 
     const auto lastPage = Settings::loadPage();
-    showPage (lastPage == "waves" ? Page::waves : lastPage == "advanced" ? Page::advanced
+    showPage (lastPage == "waves" ? Page::waves : lastPage == "layers" ? Page::layers : lastPage == "advanced" ? Page::advanced
             : lastPage == "effects" ? Page::effects : Page::simple);
     const auto lastView = Settings::loadView();
     showView (lastView == "chords" ? View::chords : lastView == "edit" ? View::advanced : View::play);
@@ -282,27 +285,30 @@ void LapizView::applyView (View newView)
     library.setVisible (play);
     playPage.setVisible (play);
     chordsPage.setVisible (view == View::chords);
-    for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
+    for (auto* tab : { &simpleTab, &wavesTab, &layersTab, &advancedTab, &effectsTab })
         tab->setVisible (edit);
 
-    const bool simple = simpleTab.getToggleState(), waves = wavesTab.getToggleState(), advanced = advancedTab.getToggleState();
+    const bool simple = simpleTab.getToggleState(), waves = wavesTab.getToggleState(), advanced = advancedTab.getToggleState(),
+               layers = layersTab.getToggleState();
     simplePage.setVisible (edit && simple);
     wavesPage.setVisible (edit && waves);
+    layersPage.setVisible (edit && layers);
     advancedPage.setVisible (edit && advanced);
-    effectsPage.setVisible (edit && ! simple && ! waves && ! advanced);
+    effectsPage.setVisible (edit && ! simple && ! waves && ! advanced && ! layers);
     Settings::saveView (play ? "play" : edit ? "edit" : "chords");
 }
 
 void LapizView::showPage (Page page)
 {
-    const Page current = wavesPage.isVisible() ? Page::waves : advancedPage.isVisible() ? Page::advanced
+    const Page current = wavesPage.isVisible() ? Page::waves : layersPage.isVisible() ? Page::layers
+                       : advancedPage.isVisible() ? Page::advanced
                        : effectsPage.isVisible() ? Page::effects : Page::simple;
     if (ready && view == View::advanced && page != current)
         transition.run (*this, pageBounds, (int) page > (int) current ? 1 : -1, [this, page] { applyPage (page); });
     else
         applyPage (page);
     tabHighlight.moveTo (page == Page::simple ? &simpleTab : page == Page::waves ? &wavesTab
-                       : page == Page::advanced ? &advancedTab : &effectsTab, ready);
+                       : page == Page::layers ? &layersTab : page == Page::advanced ? &advancedTab : &effectsTab, ready);
 }
 
 void LapizView::applyPage (Page page)
@@ -310,15 +316,17 @@ void LapizView::applyPage (Page page)
     const bool edit = view == View::advanced;
     simplePage.setVisible (edit && page == Page::simple);
     wavesPage.setVisible (edit && page == Page::waves);
+    layersPage.setVisible (edit && page == Page::layers);
     advancedPage.setVisible (edit && page == Page::advanced);
     effectsPage.setVisible (edit && page == Page::effects);
 
     simpleTab.setToggleState (page == Page::simple, juce::dontSendNotification);
     wavesTab.setToggleState (page == Page::waves, juce::dontSendNotification);
+    layersTab.setToggleState (page == Page::layers, juce::dontSendNotification);
     advancedTab.setToggleState (page == Page::advanced, juce::dontSendNotification);
     effectsTab.setToggleState (page == Page::effects, juce::dontSendNotification);
 
-    Settings::savePage (page == Page::waves ? "waves" : page == Page::advanced ? "advanced"
+    Settings::savePage (page == Page::waves ? "waves" : page == Page::layers ? "layers" : page == Page::advanced ? "advanced"
                       : page == Page::effects ? "effects" : "simple");
 }
 
@@ -424,7 +432,7 @@ void LapizView::resized()
     // Advanced: a row of tabs, then the page.
     auto edit = area;
     auto tabs = edit.removeFromTop (tabsHeight).reduced (20, 4).withTrimmedBottom (2);
-    for (auto* tab : { &simpleTab, &wavesTab, &advancedTab, &effectsTab })
+    for (auto* tab : { &simpleTab, &wavesTab, &layersTab, &advancedTab, &effectsTab })
     {
         tab->setBounds (tabs.removeFromLeft (86));
         tabs.removeFromLeft (6);
@@ -433,6 +441,7 @@ void LapizView::resized()
     pageBounds = edit;
     simplePage.setBounds (edit);
     wavesPage.setBounds (edit);
+    layersPage.setBounds (edit);
     advancedPage.setBounds (edit);
     effectsPage.setBounds (edit);
 

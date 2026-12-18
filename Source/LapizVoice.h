@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <limits>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include "Analog.h"
@@ -68,6 +69,32 @@ struct VoiceParams
 
     // The wavetable to play during the current block (set by the processor before each block).
     const Wavetable* const* table = nullptr;
+
+    // Wave 2: a second oscillator layered on the first (Level 0 = off). Its table is set by the processor before
+    // each block too; null means it plays Wave 1's table.
+    std::atomic<float>* osc2Level = nullptr;
+    std::atomic<float>* osc2Position = nullptr;
+    std::atomic<float>* osc2Pitch = nullptr;   // semitones
+    std::atomic<float>* osc2Fine = nullptr;    // cents
+    const Wavetable* const* table2 = nullptr;
+
+    // Pitch Drop: each note starts Amount semitones away and slides to its key over Time.
+    std::atomic<float>* pitchEnvAmount = nullptr;
+    std::atomic<float>* pitchEnvTime = nullptr;
+
+    // Noise, mixed in before the filter.
+    std::atomic<float>* noiseLevel = nullptr;
+    std::atomic<float>* noiseColor = nullptr;
+    std::atomic<float>* noiseFade = nullptr;   // seconds; 0 = the whole note
+
+    // Touch: how much harder playing opens the filter.
+    std::atomic<float>* velBright = nullptr;
+
+    // LFO 2: a second movement on its own shared clock (it never restarts on each note).
+    std::atomic<float>* lfo2Shape  = nullptr;
+    std::atomic<float>* lfo2Target = nullptr;
+    std::atomic<float>* lfo2Amount = nullptr;
+    const Lfo::Clock* lfo2Clock = nullptr;
 };
 
 // One voice plays one note. The synth owns several, so chords can play.
@@ -81,6 +108,9 @@ public:
     static constexpr int maxUnison = 8;
     static constexpr float maxDetuneCents = 50.0f; // how far the outermost copies go at full Detune
     static constexpr float maxSubLevel = 0.8f;     // the sub at full: a little quieter than the main wave
+    static constexpr float maxNoiseLevel = 0.6f;   // white noise at full Level (about as loud as one wave)
+    static constexpr float touchOctaves = 4.0f;    // Touch at full: a soft note (velocity 0.25) is 2 octaves darker,
+                                                   // a hard one (1.0) an octave brighter than at velocity 0.75
 
     explicit LapizVoice (const VoiceParams& p) : params (p) {}
 
@@ -115,6 +145,8 @@ public:
         targetNote = midiNoteNumber;
         *params.lastNote = (float) midiNoteNumber;
         subPhase = 0.0f; // the sub starts at zero, so it never clicks in
+        noteAge = 0;     // for the Pitch Drop and the Noise's fade
+        noiseLow = 0.0f;
 
         // A restarted LFO begins at the start of its cycle, with its own random steps.
         noteLfoCycles = 0.0;
@@ -127,6 +159,9 @@ public:
         phases[0] = 0.0f;
         for (int k = 1; k < maxUnison; ++k)
             phases[(size_t) k] = random.nextFloat();
+        for (int k = 1; k < maxUnison; ++k)
+            phases2[(size_t) k] = random.nextFloat();
+        noiseState = (std::uint32_t) random.nextInt() | 1u;
 
         // Analog: this note's own small differences, each from -1 to 1. They are scaled by the
         // Analog knob while the note plays, so turning the knob is heard straight away.
@@ -140,6 +175,7 @@ public:
 
         // A real oscillator is already running when you press a key, so the wave starts anywhere.
         phases[0] = analogRandom.nextFloat() * params.analog->load();
+        phases2[0] = phases[0]; // Wave 2's first copy starts in step with Wave 1's
 
         // The wheels may already be moved: the note starts bent, with no slide up to it.
         bendRatioNow = std::exp2 (params.wheels->bend.load() * params.wheels->bendRange.load() / 12.0f);
@@ -273,6 +309,38 @@ public:
         const int noteTableLevel = Wavetable::levelForFrequency (noteFrequency * highestRatio, sampleRate);
         const float phaseIncrement = (float) (noteFrequency / sampleRate);
 
+        // Wave 2, mixed with Wave 1 so that together they're as loud as Wave 1 alone. At Level 0 Wave 1 plays as it always did.
+        const float layerLevel = params.osc2Level->load();
+        const bool layer = layerLevel > 0.0f;
+        const Wavetable& wavetable2 = params.table2 != nullptr && *params.table2 != nullptr ? **params.table2 : wavetable;
+        const float layerRatio = std::exp2 ((params.osc2Pitch->load() + params.osc2Fine->load() / 100.0f) / 12.0f);
+        const float layerNorm = 1.0f / std::sqrt (1.0f + layerLevel * layerLevel);
+        const float wave1Gain = layer ? layerNorm : 1.0f;
+        const float wave2Gain = layerLevel * layerNorm;
+        const float layerKnobPosition = params.osc2Position->load();
+        const int noteTableLevel2 = Wavetable::levelForFrequency (noteFrequency * highestRatio * layerRatio, sampleRate);
+
+        // Pitch Drop: the note starts Amount semitones away and curves in to its key (fast at first, then settling).
+        const float dropAmount = params.pitchEnvAmount->load();
+        const float dropSamples = juce::jmax (1.0f, params.pitchEnvTime->load() * (float) sampleRate);
+
+        // Noise: white noise through a gentle low-pass (Color), fading out over Fade (or lasting the whole note).
+        const float noiseLevel = params.noiseLevel->load() * maxNoiseLevel;
+        const float noiseColor = params.noiseColor->load();
+        const float noiseHz = 150.0f * std::exp2 (noiseColor * 7.1f); // 150 Hz to about 20 kHz
+        const float noiseSmoothing = noiseColor >= 0.995f ? 1.0f
+                                   : 1.0f - std::exp (-juce::MathConstants<float>::twoPi * noiseHz / (float) sampleRate);
+        const float noiseFadeSamples = params.noiseFade->load() * (float) sampleRate;
+
+        // Touch: harder notes are brighter, softer ones darker (velocity 0.75 is unchanged).
+        const float touchMove = params.velBright->load() * touchOctaves * (level - 0.75f);
+
+        // LFO 2 runs on its own clock, shared by every note.
+        const int lfo2Shape = (int) params.lfo2Shape->load();
+        const int lfo2Target = (int) params.lfo2Target->load();
+        const float lfo2Amount = params.lfo2Amount->load();
+        const auto& clock2 = *params.lfo2Clock;
+
         for (int i = 0; i < numSamples; ++i)
         {
             // The LFO either runs from this note's start, or follows the shared clock.
@@ -302,11 +370,16 @@ public:
 
             const float lfo = lfoAmount > 0.0f ? Lfo::valueAt (lfoShape, lfoCycles, restartLfo ? randomSeed : 0u) * lfoAmount
                                                : 0.0f;
+            const float lfo2 = lfo2Amount > 0.0f
+                ? Lfo::valueAt (lfo2Shape, clock2.cyclesAtBlockStart + (double) (startSample + i) * clock2.cyclesPerSample) * lfo2Amount
+                : 0.0f;
 
-            // Filter: the knob setting, moved by the filter envelope and (if chosen) the LFO, in octaves.
-            float octaves = filterEnvelope.getNextSample() * envAmount * Lfo::cutoffOctaves + noteOctaves;
+            // Filter: the knob setting, moved by the filter envelope and (if chosen) the LFOs, in octaves.
+            float octaves = filterEnvelope.getNextSample() * envAmount * Lfo::cutoffOctaves + noteOctaves + touchMove;
             if (lfoTarget == Lfo::cutoff)
                 octaves += lfo * Lfo::cutoffOctaves;
+            if (lfo2Target == Lfo::cutoff)
+                octaves += lfo2 * Lfo::cutoffOctaves;
             if (modWhat == Wheels::brightness)
                 octaves += modNow * Wheels::brightnessOctaves;
 
@@ -329,27 +402,48 @@ public:
 
             // Oscillator
             const float basePosition = modWhat == Wheels::waveShape ? juce::jlimit (0.0f, 1.0f, knobPosition + modNow) : knobPosition;
-            currentPosition = lfoTarget == Lfo::position ? juce::jlimit (0.0f, 1.0f, basePosition + lfo) : basePosition;
+            float positionMove = 0.0f;
+            if (lfoTarget == Lfo::position)
+                positionMove += lfo;
+            if (lfo2Target == Lfo::position)
+                positionMove += lfo2;
+            currentPosition = positionMove != 0.0f ? juce::jlimit (0.0f, 1.0f, basePosition + positionMove) : basePosition;
+
+            // Pitch moved by the LFOs and the Pitch Drop, in semitones.
+            float semitones = 0.0f;
+            if (lfoTarget == Lfo::pitch)
+                semitones += lfo * Lfo::pitchSemitones;
+            if (lfo2Target == Lfo::pitch)
+                semitones += lfo2 * Lfo::pitchSemitones;
+            if (dropAmount != 0.0f && (float) noteAge < dropSamples)
+            {
+                const float rest = 1.0f - (float) noteAge / dropSamples;
+                semitones += dropAmount * rest * rest * rest;
+            }
 
             float increment = phaseIncrement * pitchRatio;
-            int tableLevel = noteTableLevel;
-            if (lfoTarget == Lfo::pitch && lfo != 0.0f)
+            int tableLevel = noteTableLevel, tableLevel2 = noteTableLevel2;
+            if (semitones != 0.0f)
             {
                 // A higher pitch needs fewer harmonics, so the band-limited level is chosen again.
-                const double frequency = noteFrequency * (double) pitchRatio * std::exp2 ((double) (lfo * Lfo::pitchSemitones) / 12.0);
+                const double frequency = noteFrequency * (double) pitchRatio * std::exp2 ((double) semitones / 12.0);
                 increment = (float) (frequency / sampleRate);
                 tableLevel = Wavetable::levelForFrequency (frequency * highestRatio, sampleRate);
+                if (layer)
+                    tableLevel2 = Wavetable::levelForFrequency (frequency * highestRatio * layerRatio, sampleRate);
             }
 
             float gain = level * 0.3f * noteGain;
             if (lfoTarget == Lfo::volume)
                 gain *= 1.0f - 0.5f * (lfoAmount - lfo); // dips down from full volume, never above it
+            if (lfo2Target == Lfo::volume)
+                gain *= 1.0f - 0.5f * (lfo2Amount - lfo2);
 
             float left = 0.0f, right = 0.0f;
             for (int k = 0; k < copies; ++k)
             {
                 auto& phase = phases[(size_t) k];
-                const float wave = wavetable.getSample (phase, currentPosition, tableLevel);
+                const float wave = wavetable.getSample (phase, currentPosition, tableLevel) * wave1Gain;
                 left  += wave * panLeft[(size_t) k];
                 right += wave * panRight[(size_t) k];
 
@@ -357,6 +451,47 @@ public:
                 if (phase >= 1.0f)
                     phase -= 1.0f;
             }
+
+            // Wave 2: its own copies, detuned and spread like Wave 1's, at its own pitch and wave shape. The LFOs and
+            // the mod wheel move its shape by as much as they move Wave 1's.
+            if (layer)
+            {
+                const float position2 = juce::jlimit (0.0f, 1.0f, layerKnobPosition + (currentPosition - knobPosition));
+                const float increment2 = increment * layerRatio;
+                for (int k = 0; k < copies; ++k)
+                {
+                    auto& phase = phases2[(size_t) k];
+                    const float wave = wavetable2.getSample (phase, position2, tableLevel2) * wave2Gain;
+                    left  += wave * panLeft[(size_t) k];
+                    right += wave * panRight[(size_t) k];
+
+                    phase += increment2 * ratio[(size_t) k];
+                    while (phase >= 1.0f)
+                        phase -= 1.0f;
+                }
+            }
+
+            // Noise: the same in both speakers, before the filter, so the filter shapes it too.
+            if (noiseLevel > 0.0f)
+            {
+                noiseState ^= noiseState << 13;
+                noiseState ^= noiseState >> 17;
+                noiseState ^= noiseState << 5;
+                const float white = (float) (noiseState >> 8) * (2.0f / 16777216.0f) - 1.0f;
+                noiseLow += noiseSmoothing * (white - noiseLow);
+                float fade = 1.0f;
+                if (noiseFadeSamples > 0.0f)
+                {
+                    const float remaining = juce::jmax (0.0f, 1.0f - (float) noteAge / noiseFadeSamples);
+                    fade = remaining * remaining;
+                }
+                // A darker noise is quieter (the low-pass takes energy out), so it's lifted to sound about as loud.
+                const float noise = noiseLow * noiseLevel * fade * (1.0f + 2.0f * (1.0f - noiseColor));
+                left += noise;
+                right += noise;
+            }
+            if (noteAge < std::numeric_limits<int>::max())
+                ++noteAge;
 
             // Sub: a pure sine an octave below, the same in both speakers. It follows the note's pitch exactly
             // (bends, slides, vibrato), so it always sits right under it.
@@ -480,6 +615,10 @@ private:
 
     double noteFrequency = 440.0;
     std::array<float, maxUnison> phases {}; // one per unison copy
+    std::array<float, maxUnison> phases2 {}; // Wave 2's, one per unison copy
+    int noteAge = 0;                         // samples since the note started
+    std::uint32_t noiseState = 1;
+    float noiseLow = 0.0f;                   // the Noise's low-pass
     float level = 0.0f;
     float filterGain = 1.0f;
 

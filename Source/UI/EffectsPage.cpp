@@ -33,10 +33,10 @@ namespace
         const char* title;
         const char* subtitle;
         const char* onHelp;
-        KnobInfo knobs[3];
+        KnobInfo knobs[4]; // the fourth is left empty (no paramID) on most
     };
 
-    const EffectInfo effectInfo[5] = {
+    const EffectInfo effectInfo[6] = {
         { "distOn", "Distortion", "Crunch and warmth",
           "Distortion on or off: adds crunch and warmth by pushing the sound until it breaks up. Great on basses and leads.",
           { { "distDrive", "Drive", "Input Gain", driveText,
@@ -55,6 +55,15 @@ namespace
             { "chorusMix", "Mix", "Dry/Wet", Format::percent,
               "Mix: how much of the chorus you hear, blended with the clean sound. Double-click to reset." } } },
 
+        { "phaserOn", "Phaser", "Sweeping and swirling",
+          "Phaser on or off: a slow, sweeping swirl, like a jet passing overhead. Great on pads, chords and electric pianos.",
+          { { "phaserRate", "Speed", "Phaser Rate", rateText,
+              "Speed (Phaser Rate): how fast the swirl sweeps up and down. Double-click to reset." },
+            { "phaserDepth", "Depth", "Phaser Depth", Format::percent,
+              "Depth: how far the sweep goes, and how strong the swirl is. Double-click to reset." },
+            { "phaserMix", "Mix", "Dry/Wet", Format::percent,
+              "Mix: how much of the phaser you hear. 50 % gives the deepest swirl. Double-click to reset." } } },
+
         { "delayOn", "Delay", "Echoes in time",
           "Delay on or off: repeats each note in time with the song, bouncing between your left and right speakers.",
           { { "delayDivision", "Time", "Delay Time", divisionText,
@@ -72,7 +81,10 @@ namespace
             { "reverbDamping", "Darkness", "Damping", Format::percent,
               "Darkness (Damping): how quickly the bright part of the reverb fades. Higher sounds warmer and softer. Double-click to reset." },
             { "reverbMix", "Amount", "Reverb Mix", Format::percent,
-              "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." } } },
+              "Amount (Reverb Mix): how loud the reverb is. The clean sound always stays at full level. Double-click to reset." },
+            { "reverbShimmer", "Shimmer", "Octave Up", Format::percent,
+              "Shimmer (Octave Up): the reverb's tail rises an octave as it rings, again and again, for glowing, heavenly pads. "
+              "0 % is a plain reverb. Double-click to reset." } } },
 
         { "tapeOn", "Tape", "Warm and worn",
           "Tape on or off: as if everything were recorded to tape, warm and softly squashed, with a slow wobble and a little hiss.",
@@ -99,9 +111,11 @@ EffectsPage::EffectsPage (LapizAudioProcessor& processor, HelpRegistrar register
         slot.title = info.title;
         slot.subtitle = info.subtitle;
 
-        for (size_t k = 0; k < 3; ++k)
+        for (size_t k = 0; k < 4; ++k)
         {
             const auto& knobInfo = info.knobs[k];
+            if (knobInfo.paramID == nullptr)
+                continue;
             slot.knobs[k] = std::make_unique<LabeledKnob> (state, knobInfo.paramID, knobInfo.title, knobInfo.technicalName,
                                                            Theme::Module::effects, knobInfo.format);
             addAndMakeVisible (*slot.knobs[k]);
@@ -177,7 +191,8 @@ void EffectsPage::showOnState (Slot& slot)
 {
     const bool on = slot.onButton.getToggleState();
     for (auto& knob : slot.knobs)
-        knob->setAlpha (on ? 1.0f : 0.4f);
+        if (knob != nullptr)
+            knob->setAlpha (on ? 1.0f : 0.4f);
     if (&slot == &slots[0])
         for (auto& button : distCircuitButtons)
             button.setAlpha (on ? 1.0f : 0.5f);
@@ -207,8 +222,8 @@ void EffectsPage::paint (juce::Graphics& g)
         const auto& slot = slots[s];
         Panel::draw (g, slot.panel, Theme::Module::effects, {}, slot.title, slot.subtitle, slot.onButton.getToggleState());
 
-        // Arrow to the next effect: this is where the sound goes next.
-        if (s + 1 < slots.size())
+        // Arrow to the next effect in the row: this is where the sound goes next.
+        if (s % 3 != 2)
         {
             const float x = slot.panel.getRight() + (float) panelGap * 0.5f;
             const float y = slot.panel.getY() + 26.0f;
@@ -248,33 +263,40 @@ void EffectsPage::resized()
         halfTimeBlurb = row;
     }
 
-    const int panelWidth = (area.getWidth() - 4 * panelGap) / 5;
+    // Two rows of three. Each effect's knobs sit in a row along its bottom.
+    const int rowGap = 12;
+    const int rowHeight = (area.getHeight() - rowGap) / 2;
+    const int panelWidth = (area.getWidth() - 2 * panelGap) / 3;
 
-    for (auto& slot : slots)
+    for (size_t s = 0; s < slots.size(); ++s)
     {
-        auto panel = area.removeFromLeft (panelWidth);
-        area.removeFromLeft (panelGap);
+        auto& slot = slots[s];
+        auto row = area.withHeight (rowHeight).translated (0, s < 3 ? 0 : rowHeight + rowGap);
+        auto panel = row.withX (area.getX() + (int) (s % 3) * (panelWidth + panelGap)).withWidth (panelWidth);
         slot.panel = panel.toFloat();
 
         // The on/off switch in the top-right corner, beside the title.
         slot.onButton.setBounds (panel.getRight() - 40, panel.getY() + 8, 32, 32);
 
-        // The knobs, centred in the space under the title: the first two side by side, the third below.
-        auto inner = panel.reduced (14, 0);
-        inner.removeFromTop (Panel::titleHeight);
-        inner = inner.withSizeKeepingCentre (inner.getWidth(), 2 * knobRowHeight + 24);
-        auto upperRow = inner.removeFromTop (knobRowHeight);
-        slot.knobs[0]->setBounds (upperRow.removeFromLeft (upperRow.getWidth() / 2));
-        slot.knobs[1]->setBounds (upperRow);
-        inner.removeFromTop (24);
-        slot.knobs[2]->setBounds (inner.withSizeKeepingCentre (inner.getWidth() / 2, knobRowHeight));
+        std::vector<LabeledKnob*> knobs;
+        for (auto& knob : slot.knobs)
+            if (knob != nullptr)
+                knobs.push_back (knob.get());
+
+        auto inner = panel.reduced (12, 0);
+        inner.removeFromBottom (6);
+        auto knobRow = inner.removeFromBottom (knobRowHeight);
+        const int slotWidth = knobRow.getWidth() / (int) knobs.size();
+        for (auto* knob : knobs)
+            knob->setBounds (knobRow.removeFromLeft (slotWidth));
     }
 
     // The distortion's circuit buttons sit under its title, above the knobs.
     {
-        auto row = slots[0].panel.toNearestInt().reduced (14, 0).withTrimmedTop (Panel::titleHeight + 6).withHeight (26);
-        const int width = (row.getWidth() - 6) / 2;
+        auto row = slots[0].panel.toNearestInt().reduced (14, 0).withTrimmedTop (Panel::titleHeight + 2).withHeight (26);
+        const int width = juce::jmin (100, (row.getWidth() - 6) / 2);
         distCircuitButtons[0].setBounds (row.removeFromLeft (width));
-        distCircuitButtons[1].setBounds (row.removeFromRight (width));
+        row.removeFromLeft (6);
+        distCircuitButtons[1].setBounds (row.removeFromLeft (width));
     }
 }

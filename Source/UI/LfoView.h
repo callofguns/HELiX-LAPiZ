@@ -31,9 +31,10 @@ namespace LfoDrawing
 class LfoView : public juce::Component, private juce::Timer
 {
 public:
-    LfoView (juce::AudioProcessorValueTreeState& state, const std::atomic<double>& liveCycles)
-        : shape (state.getRawParameterValue ("lfoShape")),
-          amount (state.getRawParameterValue ("lfoAmount")),
+    // prefix: "lfo" for the LFO, "lfo2" for LFO 2.
+    LfoView (juce::AudioProcessorValueTreeState& state, const std::atomic<double>& liveCycles, const juce::String& prefix = "lfo")
+        : shape (state.getRawParameterValue (prefix + "Shape")),
+          amount (state.getRawParameterValue (prefix + "Amount")),
           cycles (liveCycles)
     {
         startTimerHz (30);

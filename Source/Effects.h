@@ -10,7 +10,7 @@
 #include "Lfo.h"
 
 // The effects after the synth, always in this order:
-//   Distortion -> Chorus -> Delay -> Reverb -> Tape -> Half Time
+//   Distortion -> Chorus -> Phaser -> Delay -> Reverb (with Shimmer) -> Tape -> Half Time
 // Each one has an on/off switch and is skipped completely when off. Tape comes after the others, as if
 // the whole sound (reverb and all) were recorded to tape, and Half Time slows all of it down together.
 namespace Effects
@@ -47,7 +47,23 @@ namespace Effects
         std::atomic<float>* halfTimeLength = nullptr;
 
         std::atomic<float>* distCircuit = nullptr; // Soft or Overdrive (distortionCircuits)
+
+        std::atomic<float>* phaserOn = nullptr;
+        std::atomic<float>* phaserRate = nullptr;
+        std::atomic<float>* phaserDepth = nullptr;
+        std::atomic<float>* phaserMix = nullptr;
+
+        std::atomic<float>* reverbShimmer = nullptr; // 0 = the plain reverb
     };
+
+    // Phaser: the middle of its sweep, and how much it feeds back (more Depth also feeds back more, for a stronger swirl).
+    inline constexpr float phaserCentreHz = 1300.0f;
+    inline constexpr float phaserMinFeedback = 0.25f, phaserMaxFeedback = 0.7f;
+
+    // Shimmer: the reverb's tail is copied an octave up and fed back into the reverb, so each pass rings higher.
+    inline constexpr int shimmerChunk = 64;              // the reverb runs in chunks this long while Shimmer is up
+    inline constexpr double shimmerWindowSeconds = 0.06; // the octave-up shifter's window
+    inline constexpr float shimmerMaxFeedback = 0.55f;   // how much of the tail goes round again at Shimmer 100 %
 
     // The distortion's circuits. Soft rounds the whole sound off evenly. Overdrive works like the classic green
     // overdrive pedals: the lows pass through clean while the mids above them are boosted into a pair of clipping
@@ -104,6 +120,15 @@ namespace Effects
             reverb.prepare (spec);
             dryCopy.setSize (2, maxBlockSize);
 
+            phaser.prepare (spec);
+            shimmerInput.setSize (2, maxBlockSize);
+            shimmerWindow = juce::jmax (64, (int) (shimmerWindowSeconds * sampleRate));
+            shimmerLine.assign ((size_t) (shimmerWindow + 2 * shimmerChunk + 8), 0.0f);
+            // The feedback's filters: a low cut at 250 Hz (no rumble builds up) and a high cut at 9 kHz (no fizz).
+            shimmerLowCoeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 250.0f / (float) sampleRate);
+            shimmerHighCoeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * juce::jmin (9000.0f, (float) sampleRate * 0.4f)
+                                                / (float) sampleRate);
+
             tapeOversampling.initProcessing ((size_t) maxBlockSize);
             const int tapeSize = (int) (2.0 * tapeWobbleSeconds * sampleRate) + 8;
             for (auto& line : tapeLines)
@@ -129,6 +154,12 @@ namespace Effects
                 std::fill (line.begin(), line.end(), 0.0f);
             reverb.reset();
             delayTimeSet = false;
+            phaser.reset();
+            phaserWasOn = false;
+            std::fill (shimmerLine.begin(), shimmerLine.end(), 0.0f);
+            shimmerWrite = 0;
+            shimmerPhase = 0.0f;
+            shimmerLow = shimmerHigh = 0.0f;
 
             tapeOversampling.reset();
             for (auto& line : tapeLines)
@@ -161,6 +192,8 @@ namespace Effects
             const int numSamples = buffer.getNumSamples();
             if (p.distOn->load() > 0.5f)   distort (buffer, p);
             if (p.chorusOn->load() > 0.5f) chorusBlock (buffer, p);
+            if (p.phaserOn != nullptr && p.phaserOn->load() > 0.5f) phaserBlock (buffer, p);
+            else                                                    phaserWasOn = false;
             if (p.delayOn->load() > 0.5f)  delayBlock (buffer, p, bpm, numSamples);
             else                           delayTimeSet = false;
             if (p.reverbOn->load() > 0.5f) reverbBlock (buffer, p);
@@ -318,8 +351,104 @@ namespace Effects
             settings.width = 1.0f;
             reverb.setParameters (settings);
 
+            const float shimmer = p.reverbShimmer != nullptr ? p.reverbShimmer->load() : 0.0f;
+            if (shimmer <= 0.0f || buffer.getNumSamples() > shimmerInput.getNumSamples())
+            {
+                juce::dsp::AudioBlock<float> block (buffer);
+                reverb.process (juce::dsp::ProcessContextReplacing<float> (block));
+                return;
+            }
+
+            // Shimmer. The reverb runs exactly as above, a short chunk at a time, with an octave-up copy of its own
+            // tail added to what goes in. The reverb passes what goes in through at double level (that's how it
+            // keeps the clean sound at full volume), so the copy's share is taken back out of the clean sound after.
+            // Without that, the reverb is the same as with Shimmer at 0, so turning it up never jumps.
+            const int numSamples = buffer.getNumSamples();
+            const float feedback = shimmer * shimmerMaxFeedback / juce::jmax (0.05f, settings.wetLevel * 2.0f);
+            auto* left = buffer.getWritePointer (0);
+            auto* right = buffer.getWritePointer (1);
+            auto* inLeft = shimmerInput.getWritePointer (0);
+            auto* inRight = shimmerInput.getWritePointer (1);
+            const int lineSize = (int) shimmerLine.size();
+
+            for (int start = 0; start < numSamples; start += shimmerChunk)
+            {
+                const int length = juce::jmin (shimmerChunk, numSamples - start);
+                std::array<float, shimmerChunk> added {};
+
+                for (int j = 0; j < length; ++j)
+                {
+                    added[(size_t) j] = feedback * shimmerShifted (j, lineSize);
+                    inLeft[start + j] = left[start + j] + added[(size_t) j];
+                    inRight[start + j] = right[start + j] + added[(size_t) j];
+                }
+
+                juce::dsp::AudioBlock<float> chunk (shimmerInput);
+                auto part = chunk.getSubBlock ((size_t) start, (size_t) length);
+                reverb.process (juce::dsp::ProcessContextReplacing<float> (part));
+
+                for (int j = 0; j < length; ++j)
+                {
+                    const int i = start + j;
+                    const float dryLeft = left[i], dryRight = right[i];
+                    left[i] = inLeft[i] - 2.0f * added[(size_t) j];
+                    right[i] = inRight[i] - 2.0f * added[(size_t) j];
+
+                    // The tail alone (what the reverb added), into the shifter's line through its filters.
+                    float tail = 0.5f * ((left[i] - 2.0f * dryLeft) + (right[i] - 2.0f * dryRight));
+                    shimmerHigh += shimmerHighCoeff * (tail - shimmerHigh);
+                    shimmerLow += shimmerLowCoeff * (shimmerHigh - shimmerLow);
+                    tail = std::tanh (shimmerHigh - shimmerLow);
+                    shimmerLine[(size_t) shimmerWrite] = tail;
+                    shimmerWrite = (shimmerWrite + 1) % lineSize;
+                }
+            }
+        }
+
+        // The octave-up shifter: two read heads sweep through the tail at twice its speed, each fading in and out
+        // (a Hann window) while the other takes over, so the jumps back are never heard. Both stay at least one chunk
+        // behind the write head, so they only read what the reverb has already made. j: the sample in this chunk.
+        float shimmerShifted (int j, int lineSize)
+        {
+            float out = 0.0f;
+            for (int head = 0; head < 2; ++head)
+            {
+                float phase = shimmerPhase + 0.5f * (float) head;
+                if (phase >= 1.0f)
+                    phase -= 1.0f;
+                const float delay = (float) shimmerChunk + (float) shimmerWindow * (1.0f - phase);
+                float readAt = (float) (shimmerWrite + j) - delay;
+                while (readAt < 0.0f)
+                    readAt += (float) lineSize;
+                const int a = (int) readAt % lineSize;
+                const int b = (a + 1) % lineSize;
+                const float frac = readAt - std::floor (readAt);
+                const float sample = shimmerLine[(size_t) a] + frac * (shimmerLine[(size_t) b] - shimmerLine[(size_t) a]);
+                const float window = std::sin (juce::MathConstants<float>::pi * phase);
+                out += sample * window * window;
+            }
+            shimmerPhase += 1.0f / (float) shimmerWindow;
+            if (shimmerPhase >= 1.0f)
+                shimmerPhase -= 1.0f;
+            return out;
+        }
+
+        // Phaser: JUCE's six-stage phaser, swept by its own slow LFO.
+        void phaserBlock (juce::AudioBuffer<float>& buffer, const Params& p)
+        {
+            if (! phaserWasOn)
+                phaser.reset(); // starts clean, with nothing left over from the last time it was on
+            phaserWasOn = true;
+
+            const float depth = p.phaserDepth->load();
+            phaser.setRate (p.phaserRate->load());
+            phaser.setDepth (depth);
+            phaser.setCentreFrequency (phaserCentreHz);
+            phaser.setFeedback (phaserMinFeedback + depth * (phaserMaxFeedback - phaserMinFeedback));
+            phaser.setMix (p.phaserMix->load());
+
             juce::dsp::AudioBlock<float> block (buffer);
-            reverb.process (juce::dsp::ProcessContextReplacing<float> (block));
+            phaser.process (juce::dsp::ProcessContextReplacing<float> (block));
         }
 
         // Tape, in the order the sound meets it: the tape's speed swaying (wow and flutter), then the tape
@@ -516,6 +645,17 @@ namespace Effects
         bool delayTimeSet = false;
 
         juce::dsp::Reverb reverb;
+
+        // Phaser
+        juce::dsp::Phaser<float> phaser;
+        bool phaserWasOn = false;
+
+        // Shimmer
+        juce::AudioBuffer<float> shimmerInput;
+        std::vector<float> shimmerLine;
+        int shimmerWrite = 0, shimmerWindow = 2646;
+        float shimmerPhase = 0.0f;
+        float shimmerLow = 0.0f, shimmerHigh = 0.0f, shimmerLowCoeff = 0.0f, shimmerHighCoeff = 1.0f;
 
         // Tape
         juce::dsp::Oversampling<float> tapeOversampling { 2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, false };

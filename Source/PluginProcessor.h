@@ -31,7 +31,8 @@ struct TableChoice
 // It sends a change message whenever a different wavetable is loaded.
 class LapizAudioProcessor : public juce::AudioProcessor,
                             public juce::ChangeBroadcaster,
-                            private juce::Timer
+                            private juce::Timer,
+                            private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     LapizAudioProcessor();
@@ -51,7 +52,12 @@ public:
         std::atomic<float> cutoff { -1.0f };
         std::atomic<float> position { -1.0f };
         std::atomic<double> lfoCycles { 0.0 };
+        std::atomic<double> lfo2Cycles { 0.0 };
     };
+
+    // The safety limiter at the very end: the output never goes above this (about -0.5 dB), however loud a sound gets.
+    static constexpr float outputCeiling = 0.944f;
+    static constexpr double limiterReleaseSeconds = 0.08;
 
     // Used by the interface to attach knobs and draw the live visuals.
     juce::AudioProcessorValueTreeState& getState() { return parameters; }
@@ -187,6 +193,18 @@ private:
     bool applyStateXml (const juce::XmlElement& xml);
     void applyTableTree (const juce::ValueTree& tableTree);
     void timerCallback() override; // frees old wavetables once the audio thread is done with them
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
+    void advanceLfo2Clock (int numSamples);
+    void applySafetyLimiter (juce::AudioBuffer<float>& buffer);
+
+    // Wave 2's table, when it isn't Wave 1's: a built-in table, made the first time it's picked and kept after that.
+    // Made on the message thread only; the audio thread reads audioTable2 once per block (null = Wave 1's table).
+    void updateLayerTable();
+    std::array<std::unique_ptr<const Wavetable>, 7> layerTables;
+    std::atomic<const Wavetable*> audioTable2 { nullptr };
+    std::atomic<bool> layerTableWanted { false };
+    const Wavetable* blockTable2 = nullptr;
+    float limiterEnvelope = 0.0f;
 
     static constexpr int numVoices = 8;
 
@@ -231,15 +249,16 @@ private:
     ChordPlayer chordPlayer;
     std::atomic<double> songTempo { 120.0 };
 
-    Lfo::Clock lfoClock;
-    double lfoCycles = 0.0; // the shared LFO's position, in cycles
+    Lfo::Clock lfoClock, lfo2Clock;
+    double lfoCycles = 0.0;  // the shared LFO's position, in cycles
+    double lfo2Cycles = 0.0; // LFO 2's
     double bpm = 120.0;     // the song's tempo, read at the start of each block
     double songBeats = -1.0; // where the song is (in beats) at the start of the block, or -1 when it isn't playing
     LiveState live;
 
     Effects::Chain effects;
-    Analog::Saturator analogSaturator;
-    juce::dsp::StateVariableTPTFilter<float> lowCutFilter; // the High Pass control // the Analog knob's warmth on the whole synth, before the effects
+    Analog::Saturator analogSaturator; // the Analog knob's warmth on the whole synth, before the effects
+    juce::dsp::StateVariableTPTFilter<float> lowCutFilter; // the High Pass control
     Effects::Params effectParams;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LapizAudioProcessor)

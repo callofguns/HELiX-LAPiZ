@@ -25,7 +25,11 @@ namespace ShareCode
             "unisonVoices", "unisonDetune", "unisonWidth", "distOn", "distDrive", "distTone", "distMix", "distCircuit",
             "chorusOn", "chorusRate", "chorusDepth", "chorusMix", "delayOn", "delayDivision", "delayFeedback", "delayMix",
             "reverbOn", "reverbSize", "reverbDamping", "reverbMix", "tapeOn", "tapeWarmth", "tapeWobble", "tapeHiss",
-            "halfTimeOn", "halfTimeLength" };
+            "halfTimeOn", "halfTimeLength",
+            // 1.12
+            "osc2Level", "osc2Table", "osc2Position", "osc2Pitch", "osc2Fine", "pitchEnvAmount", "pitchEnvTime",
+            "noiseLevel", "noiseColor", "noiseFade", "velBright", "lfo2Shape", "lfo2Target", "lfo2Amount", "lfo2Sync",
+            "lfo2Rate", "lfo2Division", "phaserOn", "phaserRate", "phaserDepth", "phaserMix", "reverbShimmer" };
         return ids;
     }
 
