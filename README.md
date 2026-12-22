@@ -1,7 +1,7 @@
 # LAPiZ
 
 An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
-LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 184 built-in sounds are
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 219 built-in sounds are
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
@@ -33,7 +33,7 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Share codes** (the Share button beside the die, or the preset list): **Copy sound code** puts the whole sound on
   the clipboard as one line of text (like `LAPiZ-1-eNpj...`) to paste anywhere; **Paste sound code** loads one, exactly
   as it was made. A roll's code is a couple of hundred characters; a drawn wavetable makes it longer.
-- **Presets**: 184 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses. 25 of them show off the Layers tab, the Phaser and Shimmer; save or load your own (Documents\LAPiZ\Presets).
+- **Presets**: 219 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses. Of the newest, 25 show off the Layers tab, the Phaser and Shimmer, and 35 lean on vintage circuits: the Ladder and Diode filters, detuned pairs, overdrive and tape. Save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 - **Smooth springy motion**: pages and tabs slide over with a soft blur, the highlight under the chosen tab stretches across to the new one, the die spins and lands on a new face, knobs and sliders glide to a new sound with the numbers counting along, the waves spring up from flat, buttons squish when pressed, and names and messages change with an iOS-style blur. Turn Animations off in the settings menu (LAPiZ also starts with them off if Windows' own animation effects are off).

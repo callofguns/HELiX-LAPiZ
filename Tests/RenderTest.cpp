@@ -314,7 +314,46 @@ namespace
 
     // Loads a built-in preset and plays a three-note chord for 1.5 seconds.
     // "loudest" is the level of the loudest 0.3 seconds, closer to how loud a short note sounds than the overall rms.
-    struct PresetLevel { bool finite = true; float peak = 0.0f; double rms = 0.0, loudest = 0.0; juce::String loadedName; };
+    struct PresetLevel { bool finite = true; float peak = 0.0f; double rms = 0.0, loudest = 0.0; juce::String loadedName;
+                         std::vector<float> samples; };
+
+    // What a chord sounds like, whatever its volume: how strong 24 bands (60 Hz to 16 kHz) are at five moments of
+    // the note, in dB below the loudest. The --presets tool prints it, to find built-in sounds that are too alike.
+    std::vector<double> character (const std::vector<float>& samples)
+    {
+        constexpr int order = 11, size = 1 << order, bands = 24;
+        juce::dsp::FFT fft (order);
+        juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+        const double moments[] { 0.0, 0.08, 0.25, 0.6, 1.0, 1.5 };
+        std::vector<double> power;
+        for (int m = 0; m < 5; ++m)
+        {
+            std::vector<double> sums ((size_t) bands, 1.0e-12);
+            const int from = (int) (moments[m] * testSampleRate), to = (int) (moments[m + 1] * testSampleRate);
+            int frames = 0;
+            for (int start = from; start == from || start + size <= to; start += size / 2, ++frames)
+            {
+                std::vector<float> data ((size_t) (2 * size), 0.0f);
+                for (int i = 0; i < size && start + i < (int) samples.size(); ++i)
+                    data[(size_t) i] = samples[(size_t) (start + i)];
+                window.multiplyWithWindowingTable (data.data(), (size_t) size);
+                fft.performFrequencyOnlyForwardTransform (data.data());
+                for (int bin = 1; bin < size / 2; ++bin)
+                {
+                    const double hz = bin * testSampleRate / size;
+                    const int band = (int) std::floor (bands * std::log (hz / 60.0) / std::log (16000.0 / 60.0));
+                    if (hz >= 60.0 && band < bands)
+                        sums[(size_t) band] += (double) data[(size_t) bin] * data[(size_t) bin];
+                }
+            }
+            for (double sum : sums)
+                power.push_back (sum / frames);
+        }
+        const double top = *std::max_element (power.begin(), power.end());
+        for (double& p : power)
+            p = std::max (-50.0, 10.0 * std::log10 (p / top));
+        return power;
+    }
 
     PresetLevel playChord (const std::function<void (LapizAudioProcessor&)>& load)
     {
@@ -345,6 +384,8 @@ namespace
                     level.peak = std::max (level.peak, std::abs (v));
                     thisBlock += (double) v * v;
                 }
+            for (int s = 0; s < blockSize; ++s)
+                level.samples.push_back (0.5f * (buffer.getSample (0, s) + buffer.getSample (1, s)));
             sumSq += thisBlock;
             blockSumSq.push_back (thisBlock);
         }
@@ -591,7 +632,7 @@ int main (int argc, char** argv)
         return 0;
     }
 
-    // LapizTests.exe --presets: prints how loud each built-in preset plays a chord, for balancing them.
+    // LapizTests.exe --presets: prints how loud each built-in preset plays a chord, for balancing them, and its character.
     // With Analog up every note starts differently, so each chord is played 8 times: the highest peak
     // and the average of the other measurements are printed.
     // "--presets <part> <parts>" measures only every <parts>th one, so several can run side by side.
@@ -604,14 +645,22 @@ int main (int argc, char** argv)
         {
             float peak = 0.0f;
             double rms = 0.0, loudest = 0.0;
+            std::vector<double> sound;
             for (int t = 0; t < tries; ++t)
             {
                 const auto level = playPresetChord (i);
                 peak = std::max (peak, level.peak);
                 rms += level.rms / tries;
                 loudest += level.loudest / tries;
+                const auto bands = character (level.samples);
+                sound.resize (bands.size());
+                for (size_t b = 0; b < bands.size(); ++b)
+                    sound[b] += bands[b] / tries;
             }
-            std::cout << FactoryPresets::list()[(size_t) i].name << "\t" << peak << "\t" << rms << "\t" << loudest << std::endl;
+            std::cout << FactoryPresets::list()[(size_t) i].name << "\t" << peak << "\t" << rms << "\t" << loudest << "\t";
+            for (double band : sound)
+                std::cout << juce::roundToInt (band) << " ";
+            std::cout << std::endl;
         }
         return 0;
     }
