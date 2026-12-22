@@ -432,22 +432,35 @@ void LapizAudioProcessor::applyLowCut (juce::AudioBuffer<float>& buffer)
 
 // The pitch wheel and mod wheel from the host's MIDI. They're read from every channel, and the last move in the
 // block is the one that counts (the voices glide to it, so it never clicks).
+// A host clearing every control sends the pitch wheel all the way down on several channels at once, or along with a
+// "reset all controllers". No hand on a wheel does that, so it means the wheel is at rest, not a bend.
 void LapizAudioProcessor::readWheels (const juce::MidiBuffer& midi)
 {
+    int bottomChannels = 0; // a bit for each channel whose wheel went all the way down in this block
+    bool controllersReset = false;
     for (const auto metadata : midi)
     {
         const auto message = metadata.getMessage();
 
         if (message.isPitchWheel())
+        {
             wheels.bend.store (juce::jlimit (-1.0f, 1.0f, (float) (message.getPitchWheelValue() - 8192) / 8192.0f));
+            if (message.getPitchWheelValue() == 0)
+                bottomChannels |= 1 << (message.getChannel() - 1);
+        }
         else if (message.isControllerOfType (1))
             wheels.modWheel.store ((float) message.getControllerValue() / 127.0f);
         else if (message.isControllerOfType (121)) // "reset all controllers": both wheels go back to rest
         {
+            controllersReset = true;
             wheels.bend.store (0.0f);
             wheels.modWheel.store (0.0f);
         }
     }
+
+    const bool severalChannels = (bottomChannels & (bottomChannels - 1)) != 0;
+    if (wheels.bend.load() <= -1.0f && bottomChannels != 0 && (severalChannels || controllersReset))
+        wheels.bend.store (0.0f);
 }
 
 bool LapizAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const

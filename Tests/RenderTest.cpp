@@ -1831,6 +1831,25 @@ int main (int argc, char** argv)
         check (std::abs (cents (before, baseHz)) < 2.0, "before the wheel moves, the note plays at its own pitch");
         check (std::abs (cents (after, baseHz) - 200.0) < 3.0, "the pitch wheel all the way up bends the note up 2 semitones");
 
+        // A host clearing its controls (FL Studio can, after a MIDI file is dropped in) leaves the note in tune.
+        const auto cleared = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato, [&] (int b, juce::MidiBuffer& m)
+        {
+            if (at (b, 20))
+                for (int channel = 1; channel <= 16; ++channel)
+                    m.addEvent (juce::MidiMessage::pitchWheel (channel, 0), 0);
+        });
+        const auto resetFirst = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato, [&] (int b, juce::MidiBuffer& m)
+        {
+            if (at (b, 20))
+            {
+                m.addEvent (juce::MidiMessage::controllerEvent (1, 121, 0), 0);
+                m.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0);
+            }
+        });
+        check (std::abs (cents (frequencyBetween (cleared, 0.8, 1.15), baseHz)) < 2.0
+                   && std::abs (cents (frequencyBetween (resetFirst, 0.8, 1.15), baseHz)) < 2.0,
+               "a host clearing every control doesn't leave notes 2 semitones flat");
+
         const auto bentDown = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato,
                                             [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0); });
         check (std::abs (cents (frequencyBetween (bentDown, 0.8, 1.15), baseHz) + 200.0) < 3.0, "the pitch wheel all the way down bends the note down 2 semitones");
@@ -3401,6 +3420,59 @@ int main (int argc, char** argv)
                 ++ons;
             }
             check (ons == (int) expected.size() && timesOk, "the MIDI file plays the chords in their style, every note in its place");
+        }
+
+        // ---- The dragged file plays what LAPiZ plays ----
+        {
+            // Every key, mood and style: the file is written, read back and compared with the notes the player sends.
+            juce::Random random (113);
+            const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LapizDragTest.mid");
+            using Hit = std::pair<int, int>; // when (in ticks) and which note
+            auto readHits = [&file] (std::vector<Hit>& hits)
+            {
+                juce::FileInputStream in (file);
+                juce::MidiFile midi;
+                if (! in.openedOk() || ! midi.readFrom (in) || midi.getNumTracks() != 1)
+                    return false;
+                for (const auto* event : *midi.getTrack (0))
+                {
+                    if (event->message.isPitchWheel() || event->message.isController())
+                        return false; // nothing that could bend or change the instrument it's dropped on
+                    if (event->message.isNoteOn())
+                        hits.push_back ({ juce::roundToInt (event->message.getTimeStamp()), event->message.getNoteNumber() });
+                }
+                return true;
+            };
+            bool same = true;
+            for (int roll = 0; roll < 96; ++roll)
+            {
+                auto p = make (random, Mood::any, roll % 12, 4, Style::any);
+                rollLine (random, p, roll % 2 == 0 ? Line::melody : Line::bassline);
+                std::vector<Hit> dragged, played;
+                same = same && writeMidi (toMidi (p, 120.0), file) && readHits (dragged)
+                            && writeMidi (lineToMidi (p, 120.0), file) && readHits (dragged);
+
+                ChordPlayer player;
+                player.setProgression (p);
+                player.playAll();
+                constexpr double rate = 9600.0; // 120 beats a minute: 4800 samples a beat, 50 a tick
+                for (int block = 0; block < (int) (totalBeats (p) * 4800.0) / 480 + 2; ++block)
+                {
+                    juce::MidiBuffer out;
+                    player.process (out, 480, rate, 120.0);
+                    for (const auto metadata : out)
+                        if (metadata.getMessage().isNoteOn())
+                            played.push_back ({ juce::roundToInt ((block * 480 + metadata.samplePosition) / 50.0), metadata.getMessage().getNoteNumber() });
+                }
+                auto byNote = [] (const Hit& a, const Hit& b) { return std::pair (a.second, a.first) < std::pair (b.second, b.first); };
+                std::sort (dragged.begin(), dragged.end(), byNote);
+                std::sort (played.begin(), played.end(), byNote);
+                same = same && ! dragged.empty() && dragged.size() == played.size();
+                for (size_t n = 0; same && n < dragged.size(); ++n)
+                    same = dragged[n].second == played[n].second && std::abs (dragged[n].first - played[n].first) <= 1;
+            }
+            file.deleteFile();
+            check (same, "the MIDI you drag out has the same notes LAPiZ plays, in every key");
         }
 
         // ---- Melodies and basslines ----
