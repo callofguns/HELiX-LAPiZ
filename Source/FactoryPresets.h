@@ -37,6 +37,9 @@ namespace FactoryPresets
                            div1_16D = 12, div1_16 = 13;
     enum { basicShapes = 0, pulseWidth = 1, syncSaw = 2, softSaw = 3, wavefold = 4, fmMetal = 5, bitcrush = 6 };
 
+    // Wave 2's table, as the "osc2Table" setting counts them (0 is "Same as Wave 1").
+    constexpr float wave2 (int table) { return (float) (table + 1); }
+
     inline const std::vector<Preset>& list()
     {
         static const std::vector<Preset> presets {
@@ -286,6 +289,38 @@ namespace FactoryPresets
                 { "chorusOn", 1.0f }, { "chorusDepth", 0.5f }, { "chorusMix", 0.45f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.8f }, { "reverbDamping", 0.5f }, { "reverbMix", 0.35f } } },
 
+            // ---- Pad: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Pad", "Stained Glass", softSaw,
+              { { "position", 0.35f }, { "attack", 1.1f }, { "decay", 1.2f }, { "sustain", 0.85f }, { "release", 3.0f },
+                { "volume", 0.43f }, { "analog", 0.5f }, { "cutoff", 2600.0f }, { "unisonVoices", 4.0f }, { "unisonDetune", 0.25f },
+                { "unisonWidth", 0.9f }, { "osc2Level", 0.5f }, { "osc2Table", wave2 (wavefold) }, { "osc2Position", 0.2f }, { "osc2Pitch", 12.0f },
+                { "osc2Fine", 4.0f }, { "lfo2Target", toWaveShape }, { "lfo2Amount", 0.2f }, { "lfo2Division", div1_1 }, { "reverbOn", 1.0f },
+                { "reverbSize", 0.9f }, { "reverbDamping", 0.35f }, { "reverbMix", 0.5f }, { "reverbShimmer", 0.6f } } },
+            { "Pad", "Northern Choir", pulseWidth,
+              { { "position", 0.45f }, { "attack", 0.9f }, { "decay", 1.0f }, { "sustain", 0.9f }, { "release", 2.5f },
+                { "volume", 0.56f }, { "analog", 0.6f }, { "cutoff", 1700.0f }, { "resonance", 0.15f }, { "unisonVoices", 5.0f },
+                { "unisonDetune", 0.3f }, { "unisonWidth", 1.0f }, { "osc2Level", 0.7f }, { "osc2Fine", -9.0f }, { "osc2Position", 0.7f },
+                { "noiseLevel", 0.14f }, { "noiseColor", 0.7f }, { "lfoTarget", toPitch }, { "lfoAmount", 0.004f }, { "lfoSync", 0.0f },
+                { "lfoRate", 4.6f }, { "chorusOn", 1.0f }, { "chorusMix", 0.5f }, { "reverbOn", 1.0f }, { "reverbSize", 0.9f },
+                { "reverbMix", 0.5f }, { "reverbShimmer", 0.3f } } },
+            { "Pad", "Jetstream", softSaw,
+              { { "position", 0.55f }, { "attack", 0.8f }, { "decay", 1.0f }, { "sustain", 0.9f }, { "release", 2.2f },
+                { "volume", 0.65f }, { "analog", 0.55f }, { "cutoff", 3400.0f }, { "unisonVoices", 6.0f }, { "unisonDetune", 0.4f },
+                { "unisonWidth", 1.0f }, { "phaserOn", 1.0f }, { "phaserRate", 0.12f }, { "phaserDepth", 0.8f }, { "phaserMix", 0.5f },
+                { "noiseLevel", 0.1f }, { "noiseColor", 0.8f }, { "reverbOn", 1.0f }, { "reverbSize", 0.75f }, { "reverbMix", 0.35f } } },
+            { "Pad", "Tidal Organ", basicShapes,
+              { { "position", 0.2f }, { "attack", 0.6f }, { "decay", 1.0f }, { "sustain", 0.95f }, { "release", 2.0f },
+                { "volume", 0.59f }, { "analog", 0.5f }, { "cutoff", 2800.0f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.15f },
+                { "osc2Level", 0.8f }, { "osc2Table", wave2 (basicShapes) }, { "osc2Position", 0.1f }, { "osc2Pitch", 7.0f }, { "lfo2Target", toVolume },
+                { "lfo2Shape", lfoSine }, { "lfo2Amount", 0.4f }, { "lfo2Division", div1_2 }, { "phaserOn", 1.0f }, { "phaserRate", 0.2f },
+                { "phaserDepth", 0.5f }, { "phaserMix", 0.4f }, { "reverbOn", 1.0f }, { "reverbSize", 0.8f }, { "reverbMix", 0.4f } } },
+            { "Pad", "First Light", wavefold,
+              { { "position", 0.12f }, { "attack", 1.6f }, { "decay", 1.5f }, { "sustain", 0.9f }, { "release", 3.5f },
+                { "volume", 0.51f }, { "analog", 0.45f }, { "cutoff", 900.0f }, { "fenvAmount", 0.25f }, { "fenvAttack", 3.0f },
+                { "fenvSustain", 1.0f }, { "fenvRelease", 3.0f }, { "unisonVoices", 3.0f }, { "unisonDetune", 0.2f }, { "osc2Level", 0.6f },
+                { "osc2Table", wave2 (softSaw) }, { "osc2Position", 0.4f }, { "osc2Fine", 8.0f }, { "pitchEnvAmount", -5.0f }, { "pitchEnvTime", 0.7f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.95f }, { "reverbDamping", 0.3f }, { "reverbMix", 0.55f }, { "reverbShimmer", 0.75f } } },
+
             // ---- Arp ----
             // Short notes made for arpeggios (FL's arpeggiator is in the Channel settings, Misc tab).
             { "Arp", "Crystal Steps", wavefold,
@@ -415,6 +450,20 @@ namespace FactoryPresets
                 { "delayOn", 1.0f }, { "delayDivision", div1_16D }, { "delayFeedback", 0.55f }, { "delayMix", 0.3f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.7f }, { "reverbMix", 0.3f } } },
 
+            // ---- Arp: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Arp", "Prism Steps", fmMetal,
+              { { "position", 0.15f }, { "attack", 0.002f }, { "decay", 0.3f }, { "sustain", 0.0f }, { "release", 0.4f },
+                { "volume", 0.74f }, { "analog", 0.3f }, { "cutoff", 5000.0f }, { "osc2Level", 0.6f }, { "osc2Table", wave2 (basicShapes) },
+                { "osc2Position", 0.3f }, { "osc2Pitch", 12.0f }, { "velBright", 0.5f }, { "phaserOn", 1.0f }, { "phaserRate", 0.25f },
+                { "phaserDepth", 0.6f }, { "phaserMix", 0.45f }, { "delayOn", 1.0f }, { "delayDivision", div1_8D }, { "delayFeedback", 0.45f },
+                { "delayMix", 0.25f }, { "reverbOn", 1.0f }, { "reverbSize", 0.7f }, { "reverbMix", 0.25f } } },
+            { "Arp", "Arcade Rain", bitcrush,
+              { { "position", 0.3f }, { "attack", 0.002f }, { "decay", 0.22f }, { "sustain", 0.0f }, { "release", 0.25f },
+                { "volume", 0.67f }, { "analog", 0.25f }, { "cutoff", 3800.0f }, { "fenvAmount", 0.2f }, { "fenvAttack", 0.001f },
+                { "fenvDecay", 0.15f }, { "fenvSustain", 0.0f }, { "pitchEnvAmount", 12.0f }, { "pitchEnvTime", 0.03f }, { "lfo2Target", toWaveShape },
+                { "lfo2Shape", lfoRandom }, { "lfo2Amount", 0.3f }, { "lfo2Division", div1_8 }, { "delayOn", 1.0f }, { "delayDivision", div1_16D },
+                { "delayFeedback", 0.4f }, { "delayMix", 0.25f }, { "reverbOn", 1.0f }, { "reverbSize", 0.5f }, { "reverbMix", 0.2f } } },
+
             // ---- Pluck ----
             { "Pluck", "Soft Pluck", basicShapes,
               { { "position", 0.5f }, { "attack", 0.002f }, { "decay", 0.35f }, { "sustain", 0.0f }, { "release", 0.3f }, { "volume", 1.00f }, { "analog", 0.5f },
@@ -508,6 +557,25 @@ namespace FactoryPresets
                 { "delayOn", 1.0f }, { "delayDivision", div1_8D }, { "delayFeedback", 0.35f }, { "delayMix", 0.2f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.5f }, { "reverbMix", 0.2f } } },
 
+            // ---- Pluck: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Pluck", "Breath Pluck", basicShapes,
+              { { "position", 0.25f }, { "attack", 0.002f }, { "decay", 0.4f }, { "sustain", 0.0f }, { "release", 0.5f },
+                { "volume", 0.65f }, { "analog", 0.4f }, { "cutoff", 2600.0f }, { "noiseLevel", 0.45f }, { "noiseColor", 0.75f },
+                { "noiseFade", 0.07f }, { "velBright", 0.6f }, { "delayOn", 1.0f }, { "delayFeedback", 0.35f }, { "delayMix", 0.2f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.65f }, { "reverbMix", 0.3f } } },
+            { "Pluck", "Zap Drop", syncSaw,
+              { { "position", 0.3f }, { "attack", 0.001f }, { "decay", 0.3f }, { "sustain", 0.0f }, { "release", 0.25f },
+                { "volume", 0.70f }, { "analog", 0.3f }, { "cutoff", 2400.0f }, { "fenvAmount", 0.3f }, { "fenvAttack", 0.001f },
+                { "fenvDecay", 0.15f }, { "fenvSustain", 0.0f }, { "pitchEnvAmount", 24.0f }, { "pitchEnvTime", 0.06f }, { "velBright", 0.4f },
+                { "delayOn", 1.0f }, { "delayDivision", div1_16 }, { "delayFeedback", 0.3f }, { "delayMix", 0.18f }, { "reverbOn", 1.0f },
+                { "reverbSize", 0.45f }, { "reverbMix", 0.2f } } },
+            { "Pluck", "Twin Strings", softSaw,
+              { { "position", 0.5f }, { "attack", 0.002f }, { "decay", 0.7f }, { "sustain", 0.0f }, { "release", 0.7f },
+                { "volume", 0.60f }, { "analog", 0.5f }, { "cutoff", 1800.0f }, { "fenvAmount", 0.25f }, { "fenvAttack", 0.001f },
+                { "fenvDecay", 0.25f }, { "fenvSustain", 0.0f }, { "osc2Level", 0.9f }, { "osc2Fine", 11.0f }, { "osc2Position", 0.2f },
+                { "noiseLevel", 0.2f }, { "noiseColor", 0.5f }, { "noiseFade", 0.03f }, { "velBright", 0.5f }, { "reverbOn", 1.0f },
+                { "reverbSize", 0.7f }, { "reverbMix", 0.3f } } },
+
             // ---- Keys ----
             { "Keys", "PWM Keys", pulseWidth,
               { { "position", 0.3f }, { "attack", 0.005f }, { "decay", 0.8f }, { "sustain", 0.5f }, { "release", 0.5f }, { "volume", 1.00f }, { "analog", 0.7f },
@@ -589,6 +657,25 @@ namespace FactoryPresets
                 { "chorusOn", 1.0f }, { "chorusRate", 0.8f }, { "chorusMix", 0.4f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.25f } } },
 
+            // ---- Keys: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Keys", "Phase Tines", fmMetal,
+              { { "position", 0.1f }, { "attack", 0.003f }, { "decay", 1.4f }, { "sustain", 0.25f }, { "release", 0.5f },
+                { "volume", 0.45f }, { "analog", 0.4f }, { "cutoff", 3000.0f }, { "osc2Level", 0.6f }, { "osc2Table", wave2 (basicShapes) },
+                { "osc2Position", 0.0f }, { "velBright", 0.7f }, { "phaserOn", 1.0f }, { "phaserRate", 0.35f }, { "phaserDepth", 0.6f },
+                { "phaserMix", 0.5f }, { "reverbOn", 1.0f }, { "reverbSize", 0.5f }, { "reverbMix", 0.22f } } },
+            { "Keys", "Velour Clav", pulseWidth,
+              { { "position", 0.75f }, { "attack", 0.002f }, { "decay", 0.6f }, { "sustain", 0.2f }, { "release", 0.2f },
+                { "volume", 1.00f }, { "analog", 0.45f }, { "cutoff", 1400.0f }, { "resonance", 0.25f }, { "fenvAmount", 0.3f },
+                { "fenvAttack", 0.001f }, { "fenvDecay", 0.2f }, { "fenvSustain", 0.1f }, { "velBright", 0.8f }, { "noiseLevel", 0.2f },
+                { "noiseColor", 0.8f }, { "noiseFade", 0.02f }, { "phaserOn", 1.0f }, { "phaserRate", 0.5f }, { "phaserDepth", 0.4f },
+                { "phaserMix", 0.35f }, { "reverbOn", 1.0f }, { "reverbSize", 0.4f }, { "reverbMix", 0.15f } } },
+            { "Keys", "Church Glow", basicShapes,
+              { { "position", 0.12f }, { "attack", 0.02f }, { "decay", 0.5f }, { "sustain", 0.9f }, { "release", 0.8f },
+                { "volume", 0.51f }, { "analog", 0.5f }, { "cutoff", 4000.0f }, { "osc2Level", 0.7f }, { "osc2Table", wave2 (basicShapes) },
+                { "osc2Position", 0.1f }, { "osc2Pitch", 19.0f }, { "noiseLevel", 0.12f }, { "noiseColor", 0.6f }, { "noiseFade", 0.1f },
+                { "chorusOn", 1.0f }, { "chorusMix", 0.4f }, { "reverbOn", 1.0f }, { "reverbSize", 0.9f }, { "reverbMix", 0.4f },
+                { "reverbShimmer", 0.35f } } },
+
             // ---- Bell ----
             { "Bell", "Fairy Bells", fmMetal,
               { { "position", 0.5f }, { "attack", 0.001f }, { "decay", 1.5f }, { "sustain", 0.0f }, { "release", 1.5f }, { "volume", 0.40f }, { "analog", 0.15f },
@@ -641,6 +728,19 @@ namespace FactoryPresets
               { { "position", 0.1f }, { "attack", 0.001f }, { "decay", 1.0f }, { "sustain", 0.0f }, { "release", 1.2f }, { "volume", 0.41f }, { "analog", 0.2f },
                 { "cutoff", 6000.0f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.1f }, { "unisonWidth", 1.0f },
                 { "reverbOn", 1.0f }, { "reverbSize", 1.0f }, { "reverbMix", 0.5f } } },
+
+            // ---- Bell: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Bell", "Halo Chime", fmMetal,
+              { { "position", 0.3f }, { "attack", 0.001f }, { "decay", 2.0f }, { "sustain", 0.0f }, { "release", 2.0f },
+                { "volume", 0.37f }, { "analog", 0.3f }, { "cutoff", 6000.0f }, { "osc2Level", 0.5f }, { "osc2Table", wave2 (fmMetal) },
+                { "osc2Position", 0.6f }, { "osc2Pitch", 12.0f }, { "osc2Fine", 5.0f }, { "velBright", 0.4f }, { "reverbOn", 1.0f },
+                { "reverbSize", 0.95f }, { "reverbDamping", 0.25f }, { "reverbMix", 0.5f }, { "reverbShimmer", 0.7f } } },
+            { "Bell", "Frost Glass", wavefold,
+              { { "position", 0.35f }, { "attack", 0.001f }, { "decay", 1.3f }, { "sustain", 0.0f }, { "release", 1.5f },
+                { "volume", 0.47f }, { "analog", 0.35f }, { "cutoff", 5000.0f }, { "lowCut", 200.0f }, { "osc2Level", 0.7f },
+                { "osc2Table", wave2 (basicShapes) }, { "osc2Position", 0.0f }, { "osc2Pitch", 19.0f }, { "noiseLevel", 0.3f }, { "noiseColor", 0.95f },
+                { "noiseFade", 0.03f }, { "delayOn", 1.0f }, { "delayDivision", div1_4 }, { "delayFeedback", 0.35f }, { "delayMix", 0.18f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.8f }, { "reverbMix", 0.4f }, { "reverbShimmer", 0.3f } } },
 
             // ---- Lead ----
             { "Lead", "Flute Spirit", basicShapes,
@@ -746,6 +846,32 @@ namespace FactoryPresets
                 { "unisonVoices", 3.0f }, { "unisonDetune", 0.15f }, { "unisonWidth", 0.7f },
                 { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.25f } } },
 
+            // ---- Lead: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Lead", "Bamboo Breath", basicShapes,
+              { { "position", 0.18f }, { "attack", 0.04f }, { "decay", 0.3f }, { "sustain", 0.85f }, { "release", 0.3f },
+                { "volume", 0.80f }, { "analog", 0.5f }, { "mono", 1.0f }, { "glide", 0.05f }, { "cutoff", 3200.0f },
+                { "noiseLevel", 0.3f }, { "noiseColor", 0.65f }, { "pitchEnvAmount", -2.0f }, { "pitchEnvTime", 0.09f }, { "lfoTarget", toPitch },
+                { "lfoAmount", 0.007f }, { "lfoSync", 0.0f }, { "lfoRate", 5.1f }, { "velBright", 0.4f }, { "reverbOn", 1.0f },
+                { "reverbSize", 0.7f }, { "reverbMix", 0.3f } } },
+            { "Lead", "Fifth Avenue", softSaw,
+              { { "position", 0.6f }, { "attack", 0.01f }, { "decay", 0.3f }, { "sustain", 0.85f }, { "release", 0.25f },
+                { "volume", 0.55f }, { "analog", 0.5f }, { "cutoff", 3600.0f }, { "unisonVoices", 3.0f }, { "unisonDetune", 0.2f },
+                { "osc2Level", 0.7f }, { "osc2Table", wave2 (softSaw) }, { "osc2Position", 0.6f }, { "osc2Pitch", 7.0f }, { "delayOn", 1.0f },
+                { "delayDivision", div1_8D }, { "delayFeedback", 0.35f }, { "delayMix", 0.2f }, { "reverbOn", 1.0f }, { "reverbSize", 0.6f },
+                { "reverbMix", 0.25f } } },
+            { "Lead", "Octave Stack", basicShapes,
+              { { "position", saw }, { "attack", 0.006f }, { "decay", 0.3f }, { "sustain", 0.9f }, { "release", 0.2f },
+                { "volume", 0.44f }, { "analog", 0.5f }, { "cutoff", 5000.0f }, { "unisonVoices", 5.0f }, { "unisonDetune", 0.35f },
+                { "unisonWidth", 0.9f }, { "osc2Level", 0.8f }, { "osc2Table", wave2 (pulseWidth) }, { "osc2Position", 0.3f }, { "osc2Pitch", 12.0f },
+                { "velBright", 0.3f }, { "delayOn", 1.0f }, { "delayDivision", div1_8 }, { "delayFeedback", 0.3f }, { "delayMix", 0.18f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.6f }, { "reverbMix", 0.25f } } },
+            { "Lead", "Comet Tail", syncSaw,
+              { { "position", 0.4f }, { "attack", 0.01f }, { "decay", 0.4f }, { "sustain", 0.8f }, { "release", 0.5f },
+                { "volume", 1.00f }, { "analog", 0.45f }, { "sub", 0.3f }, { "mono", 1.0f }, { "glide", 0.08f }, { "cutoff", 5200.0f },
+                { "pitchEnvAmount", 12.0f }, { "pitchEnvTime", 0.12f }, { "phaserOn", 1.0f }, { "phaserRate", 0.4f }, { "phaserDepth", 0.7f },
+                { "phaserMix", 0.35f }, { "delayOn", 1.0f }, { "delayDivision", div1_4 }, { "delayFeedback", 0.45f }, { "delayMix", 0.25f },
+                { "reverbOn", 1.0f }, { "reverbSize", 0.85f }, { "reverbMix", 0.35f }, { "reverbShimmer", 0.4f } } },
+
             // ---- Texture ----
             { "Texture", "Whispering Wind", wavefold,
               { { "position", 0.8f }, { "attack", 1.5f }, { "sustain", 1.0f }, { "release", 3.0f }, { "volume", 0.86f }, { "analog", 0.5f },
@@ -810,6 +936,28 @@ namespace FactoryPresets
                 { "cutoff", 350.0f }, { "resonance", 0.25f }, { "unisonVoices", 6.0f }, { "unisonDetune", 0.5f }, { "unisonWidth", 1.0f }, { "sub", 0.3f },
                 { "lfoTarget", toBrightness }, { "lfoAmount", 0.1f }, { "lfoSync", 0.0f }, { "lfoRate", 0.05f },
                 { "reverbOn", 1.0f }, { "reverbSize", 1.0f }, { "reverbMix", 0.55f } } },
+
+            // ---- Texture: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Texture", "Ocean Floor", softSaw,
+              { { "position", 0.2f }, { "attack", 2.0f }, { "decay", 1.5f }, { "sustain", 0.9f }, { "release", 3.5f },
+                { "volume", 0.96f }, { "analog", 0.7f }, { "cutoff", 700.0f }, { "unisonVoices", 4.0f }, { "unisonDetune", 0.5f },
+                { "unisonWidth", 1.0f }, { "noiseLevel", 0.5f }, { "noiseColor", 0.35f }, { "lfo2Target", toBrightness }, { "lfo2Amount", 0.12f },
+                { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.09f }, { "phaserOn", 1.0f }, { "phaserRate", 0.08f }, { "phaserDepth", 0.8f },
+                { "phaserMix", 0.5f }, { "reverbOn", 1.0f }, { "reverbSize", 1.0f }, { "reverbMix", 0.5f } } },
+            { "Texture", "Falling Stars", fmMetal,
+              { { "position", 0.4f }, { "attack", 0.5f }, { "decay", 1.5f }, { "sustain", 0.7f }, { "release", 3.5f },
+                { "volume", 0.34f }, { "analog", 0.4f }, { "cutoff", 3200.0f }, { "pitchEnvAmount", 24.0f }, { "pitchEnvTime", 1.4f },
+                { "osc2Level", 0.6f }, { "osc2Table", wave2 (wavefold) }, { "osc2Position", 0.5f }, { "osc2Pitch", 12.0f }, { "osc2Fine", -7.0f },
+                { "lfo2Target", toWaveShape }, { "lfo2Shape", lfoRandom }, { "lfo2Amount", 0.25f }, { "lfo2Division", div1_4 }, { "delayOn", 1.0f },
+                { "delayFeedback", 0.5f }, { "delayMix", 0.25f }, { "reverbOn", 1.0f }, { "reverbSize", 1.0f }, { "reverbMix", 0.55f },
+                { "reverbShimmer", 0.8f } } },
+            { "Texture", "Radio Aurora", bitcrush,
+              { { "position", 0.55f }, { "attack", 1.2f }, { "decay", 1.0f }, { "sustain", 0.9f }, { "release", 3.0f },
+                { "volume", 1.00f }, { "analog", 0.6f }, { "filterType", bandPass }, { "cutoff", 1100.0f }, { "resonance", 0.25f },
+                { "unisonVoices", 3.0f }, { "unisonDetune", 0.4f }, { "osc2Level", 0.7f }, { "osc2Table", wave2 (softSaw) }, { "osc2Position", 0.5f },
+                { "osc2Fine", 12.0f }, { "noiseLevel", 0.35f }, { "noiseColor", 0.6f }, { "lfo2Target", toBrightness }, { "lfo2Shape", lfoTriangle },
+                { "lfo2Amount", 0.1f }, { "lfo2Division", div1_1 }, { "tapeOn", 1.0f }, { "tapeWarmth", 0.6f }, { "tapeWobble", 0.5f },
+                { "tapeHiss", 0.3f }, { "reverbOn", 1.0f }, { "reverbSize", 0.9f }, { "reverbMix", 0.45f }, { "reverbShimmer", 0.35f } } },
 
             // ---- Bass ----
             // Round and mid-range basses first, then thick reese basses (below).
@@ -922,6 +1070,22 @@ namespace FactoryPresets
                 { "fenvAmount", 0.6f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.22f }, { "fenvSustain", 0.0f },
                 { "distOn", 1.0f }, { "distCircuit", overdriveCircuit }, { "distDrive", 0.3f }, { "distTone", 0.6f }, { "distMix", 0.5f },
                 { "delayOn", 1.0f }, { "delayDivision", div1_8D }, { "delayFeedback", 0.3f }, { "delayMix", 0.15f } } },
+
+            // ---- Bass: from 1.13, with the Layers tab, the Phaser and Shimmer ----
+            { "Bass", "Drop 808", basicShapes,
+              { { "position", 0.04f }, { "attack", 0.002f }, { "decay", 1.6f }, { "sustain", 0.35f }, { "release", 0.35f },
+                { "volume", 0.91f }, { "analog", 0.3f }, { "mono", 1.0f }, { "glide", 0.09f }, { "pitchEnvAmount", 24.0f },
+                { "pitchEnvTime", 0.07f }, { "distOn", 1.0f }, { "distDrive", 0.3f }, { "distTone", 0.5f }, { "distMix", 0.6f } } },
+            { "Bass", "Twin Engine", basicShapes,
+              { { "position", saw }, { "attack", 0.004f }, { "decay", 0.3f }, { "sustain", 0.9f }, { "release", 0.14f },
+                { "volume", 1.00f }, { "analog", 0.6f }, { "mono", 1.0f }, { "glide", 0.05f }, { "sub", 0.4f },
+                { "cutoff", 900.0f }, { "resonance", 0.2f }, { "circuit", ladderCircuit }, { "filterSlope", 1.0f }, { "osc2Level", 0.9f },
+                { "osc2Table", wave2 (pulseWidth) }, { "osc2Position", 0.4f }, { "osc2Fine", 13.0f }, { "velBright", 0.4f } } },
+            { "Bass", "Knock Bass", pulseWidth,
+              { { "position", 0.3f }, { "attack", 0.001f }, { "decay", 0.35f }, { "sustain", 0.5f }, { "release", 0.12f },
+                { "volume", 1.00f }, { "analog", 0.4f }, { "mono", 1.0f }, { "sub", 0.4f }, { "cutoff", 800.0f },
+                { "fenvAmount", 0.3f }, { "fenvAttack", 0.001f }, { "fenvDecay", 0.12f }, { "fenvSustain", 0.1f }, { "pitchEnvAmount", 19.0f },
+                { "pitchEnvTime", 0.035f }, { "noiseLevel", 0.35f }, { "noiseColor", 0.6f }, { "noiseFade", 0.025f }, { "velBright", 0.5f } } },
 
         };
         return presets;
