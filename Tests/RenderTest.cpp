@@ -314,7 +314,46 @@ namespace
 
     // Loads a built-in preset and plays a three-note chord for 1.5 seconds.
     // "loudest" is the level of the loudest 0.3 seconds, closer to how loud a short note sounds than the overall rms.
-    struct PresetLevel { bool finite = true; float peak = 0.0f; double rms = 0.0, loudest = 0.0; juce::String loadedName; };
+    struct PresetLevel { bool finite = true; float peak = 0.0f; double rms = 0.0, loudest = 0.0; juce::String loadedName;
+                         std::vector<float> samples; };
+
+    // What a chord sounds like, whatever its volume: how strong 24 bands (60 Hz to 16 kHz) are at five moments of
+    // the note, in dB below the loudest. The --presets tool prints it, to find built-in sounds that are too alike.
+    std::vector<double> character (const std::vector<float>& samples)
+    {
+        constexpr int order = 11, size = 1 << order, bands = 24;
+        juce::dsp::FFT fft (order);
+        juce::dsp::WindowingFunction<float> window ((size_t) size, juce::dsp::WindowingFunction<float>::hann);
+        const double moments[] { 0.0, 0.08, 0.25, 0.6, 1.0, 1.5 };
+        std::vector<double> power;
+        for (int m = 0; m < 5; ++m)
+        {
+            std::vector<double> sums ((size_t) bands, 1.0e-12);
+            const int from = (int) (moments[m] * testSampleRate), to = (int) (moments[m + 1] * testSampleRate);
+            int frames = 0;
+            for (int start = from; start == from || start + size <= to; start += size / 2, ++frames)
+            {
+                std::vector<float> data ((size_t) (2 * size), 0.0f);
+                for (int i = 0; i < size && start + i < (int) samples.size(); ++i)
+                    data[(size_t) i] = samples[(size_t) (start + i)];
+                window.multiplyWithWindowingTable (data.data(), (size_t) size);
+                fft.performFrequencyOnlyForwardTransform (data.data());
+                for (int bin = 1; bin < size / 2; ++bin)
+                {
+                    const double hz = bin * testSampleRate / size;
+                    const int band = (int) std::floor (bands * std::log (hz / 60.0) / std::log (16000.0 / 60.0));
+                    if (hz >= 60.0 && band < bands)
+                        sums[(size_t) band] += (double) data[(size_t) bin] * data[(size_t) bin];
+                }
+            }
+            for (double sum : sums)
+                power.push_back (sum / frames);
+        }
+        const double top = *std::max_element (power.begin(), power.end());
+        for (double& p : power)
+            p = std::max (-50.0, 10.0 * std::log10 (p / top));
+        return power;
+    }
 
     PresetLevel playChord (const std::function<void (LapizAudioProcessor&)>& load)
     {
@@ -345,6 +384,8 @@ namespace
                     level.peak = std::max (level.peak, std::abs (v));
                     thisBlock += (double) v * v;
                 }
+            for (int s = 0; s < blockSize; ++s)
+                level.samples.push_back (0.5f * (buffer.getSample (0, s) + buffer.getSample (1, s)));
             sumSq += thisBlock;
             blockSumSq.push_back (thisBlock);
         }
@@ -591,27 +632,46 @@ int main (int argc, char** argv)
         return 0;
     }
 
-    // LapizTests.exe --presets: prints how loud each built-in preset plays a chord, for balancing them.
+    // LapizTests.exe --presets: prints how loud each built-in preset plays a chord, for balancing them, and its character.
     // With Analog up every note starts differently, so each chord is played 8 times: the highest peak
     // and the average of the other measurements are printed.
-    if (argc == 2 && juce::String (argv[1]) == "--presets")
+    // "--presets <part> <parts>" measures only every <parts>th one, so several can run side by side.
+    if ((argc == 2 || argc == 4) && juce::String (argv[1]) == "--presets")
     {
         constexpr int tries = 8;
-        for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
+        const int parts = argc == 4 ? juce::jmax (1, juce::String (argv[3]).getIntValue()) : 1;
+        const int part = argc == 4 ? juce::jlimit (0, parts - 1, juce::String (argv[2]).getIntValue()) : 0;
+        for (int i = part; i < (int) FactoryPresets::list().size(); i += parts)
         {
             float peak = 0.0f;
             double rms = 0.0, loudest = 0.0;
+            std::vector<double> sound;
             for (int t = 0; t < tries; ++t)
             {
                 const auto level = playPresetChord (i);
                 peak = std::max (peak, level.peak);
                 rms += level.rms / tries;
                 loudest += level.loudest / tries;
+                const auto bands = character (level.samples);
+                sound.resize (bands.size());
+                for (size_t b = 0; b < bands.size(); ++b)
+                    sound[b] += bands[b] / tries;
             }
-            std::cout << FactoryPresets::list()[(size_t) i].name << "\t" << peak << "\t" << rms << "\t" << loudest << std::endl;
+            std::cout << FactoryPresets::list()[(size_t) i].name << "\t" << peak << "\t" << rms << "\t" << loudest << "\t";
+            for (double band : sound)
+                std::cout << juce::roundToInt (band) << " ";
+            std::cout << std::endl;
         }
         return 0;
     }
+
+    // "--part <part> <parts>" runs only every <parts>th section below, so several can run side by side (give
+    // each its own HOME and TMPDIR). Without it every section runs.
+    const bool inParts = argc == 4 && juce::String (argv[1]) == "--part";
+    const int testParts = inParts ? juce::jmax (1, juce::String (argv[3]).getIntValue()) : 1;
+    const int testPart = inParts ? juce::jlimit (0, testParts - 1, juce::String (argv[2]).getIntValue()) : 0;
+    int section = 0;
+    const auto inThisPart = [&] { return section++ % testParts == testPart; };
 
     // ---- Basic sound and filter ----
     const auto open = render ({});
@@ -693,6 +753,7 @@ int main (int argc, char** argv)
 
     // The Analog saturation adds harmonics, so check it doesn't add much aliasing to the same high note.
     // (Fed straight from a clean saw, because drift would move the pitch the measurement relies on.)
+    if (inThisPart())
     {
         juce::AudioBuffer<float> saw (2, (int) lapizHigh.size());
         for (int i = 0; i < saw.getNumSamples(); ++i)
@@ -714,6 +775,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Filter envelope ----
+    if (inThisPart())
     {
         const auto opening = renderSamples ({ { "cutoff", 200.0f }, { "fenvAmount", 1.0f }, { "fenvAttack", 0.001f },
                                               { "fenvDecay", 0.3f }, { "fenvSustain", 0.0f } }, noteA3, 1.0f, 0.5f);
@@ -730,6 +792,7 @@ int main (int argc, char** argv)
     }
 
     // ---- LFO ----
+    if (inThisPart())
     {
         const auto steady = renderSamples ({ { "cutoff", 400.0f } }, noteA3, 1.0f, 0.2f);
         const auto still = brightnessRange (steady, 1.0);
@@ -772,6 +835,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Built-in wavetables ----
+    if (inThisPart())
     {
         bool allGood = true;
         for (int t = 0; t < (int) FactoryTables::list.size(); ++t)
@@ -822,6 +886,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Drawn wavetables ----
+    if (inThisPart())
     {
         // A wave drawn entirely above the middle line has a DC offset, which must not reach the speakers.
         const Wavetable lifted (std::vector<Wavetable::Frame> { Wavetable::Frame ((size_t) Wavetable::tableSize, 0.5f) });
@@ -910,6 +975,7 @@ int main (int argc, char** argv)
     }
 
     // Unison
+    if (inThisPart())
     {
         const auto single = renderStereo ({}, 0.6f);
         const auto stack = renderStereo ({ { "unisonVoices", 7.0f }, { "unisonDetune", 0.5f }, { "unisonWidth", 1.0f } }, 0.6f);
@@ -944,6 +1010,7 @@ int main (int argc, char** argv)
     }
 
     // Effects
+    if (inThisPart())
     {
         const auto dry = render ({}, 0.3f, 1.0f);
         const auto echo = render ({ { "delayOn", 1.0f }, { "delayFeedback", 0.6f }, { "delayMix", 0.5f } }, 0.3f, 1.0f);
@@ -967,6 +1034,7 @@ int main (int argc, char** argv)
     }
 
     // Analog
+    if (inThisPart())
     {
         // With warmth at 0, LAPiZ's own filter must sound exactly like JUCE's, which it replaced.
         float worstDifference = 0.0f;
@@ -1098,6 +1166,7 @@ int main (int argc, char** argv)
     }
 
     // Presets
+    if (inThisPart())
     {
         bool allPlay = true;
         for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
@@ -1115,6 +1184,24 @@ int main (int argc, char** argv)
         for (auto& preset : FactoryPresets::list())
             names.addIfNotAlreadyThere (preset.name);
         check (names.size() == (int) FactoryPresets::list().size(), "every built-in preset has its own name");
+
+        // Every setting is a real control, and every newer control has built-in sounds that show it off.
+        {
+            LapizAudioProcessor processor;
+            bool known = true;
+            std::map<juce::String, int> uses;
+            for (auto& preset : FactoryPresets::list())
+                for (auto& [id, value] : preset.settings)
+                {
+                    known = known && processor.getState().getParameter (id) != nullptr;
+                    ++uses[id];
+                }
+            bool shown = true;
+            for (auto* id : { "osc2Level", "pitchEnvAmount", "noiseLevel", "velBright", "lfo2Amount", "phaserOn", "reverbShimmer" })
+                shown = shown && uses[id] >= 5;
+            check (known, "built-in presets only set controls that exist");
+            check (shown, "every control on the Layers tab, the Phaser and Shimmer have built-in sounds that show them off");
+        }
 
         const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LapizTestPreset.lapiz");
         {
@@ -1141,6 +1228,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Surprise me ----
+    if (inThisPart())
     {
         // Plays a chord on many surprise sounds (each from its own seed, so the test is repeatable)
         // and checks every one is audible, below full scale and named like a preset.
@@ -1308,6 +1396,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Roll history: back and forward through your rolls ----
+    if (inThisPart())
     {
         LapizAudioProcessor processor;
         check (! processor.canGoBackToRoll() && ! processor.canGoForwardToRoll(), "before the first roll, there's nothing to go back to");
@@ -1357,6 +1446,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Rolled waves: wavetables the die grows for a sound ----
+    if (inThisPart())
     {
         auto frameRms = [] (const Wavetable::Frame& f) { double s = 0; for (auto v : f) s += (double) v * v; return std::sqrt (s / (double) f.size()); };
         auto difference = [] (const Wavetable::Frame& a, const Wavetable::Frame& b)
@@ -1420,6 +1510,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Rolls stay away from your last ones ----
+    if (inThisPart())
     {
         // The same 80 rolls' wavetables and characters, with LAPiZ's memory of your last rolls and without it.
         auto signature = [] (LapizAudioProcessor& p)
@@ -1457,6 +1548,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Mixing two sounds ----
+    if (inThisPart())
     {
         LapizAudioProcessor processor;
         const auto defaults = processor.defaults();
@@ -1560,6 +1652,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Share codes ----
+    if (inThisPart())
     {
         LapizAudioProcessor processor;
         const auto defaults = processor.defaults();
@@ -1651,6 +1744,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Favorites and window size (saved settings) ----
+    if (inThisPart())
     {
         const auto savedFavorites = Settings::loadFavorites();
         const auto savedScale = Settings::loadWindowScale();
@@ -1685,6 +1779,7 @@ int main (int argc, char** argv)
     }
 
     // ---- On-screen piano ----
+    if (inThisPart())
     {
         LapizAudioProcessor processor;
         processor.setPlayConfigDetails (0, 2, testSampleRate, blockSize);
@@ -1721,6 +1816,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Pitch wheel and mod wheel ----
+    if (inThisPart())
     {
         const auto noMidi = [] (int, juce::MidiBuffer&) {};
         auto at = [] (int block, int when) { return block == when; };
@@ -1734,6 +1830,25 @@ int main (int argc, char** argv)
         std::cout << "pitch wheel up (2 semitones): " << before << " Hz -> " << after << " Hz" << std::endl;
         check (std::abs (cents (before, baseHz)) < 2.0, "before the wheel moves, the note plays at its own pitch");
         check (std::abs (cents (after, baseHz) - 200.0) < 3.0, "the pitch wheel all the way up bends the note up 2 semitones");
+
+        // A host clearing its controls (FL Studio can, after a MIDI file is dropped in) leaves the note in tune.
+        const auto cleared = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato, [&] (int b, juce::MidiBuffer& m)
+        {
+            if (at (b, 20))
+                for (int channel = 1; channel <= 16; ++channel)
+                    m.addEvent (juce::MidiMessage::pitchWheel (channel, 0), 0);
+        });
+        const auto resetFirst = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato, [&] (int b, juce::MidiBuffer& m)
+        {
+            if (at (b, 20))
+            {
+                m.addEvent (juce::MidiMessage::controllerEvent (1, 121, 0), 0);
+                m.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0);
+            }
+        });
+        check (std::abs (cents (frequencyBetween (cleared, 0.8, 1.15), baseHz)) < 2.0
+                   && std::abs (cents (frequencyBetween (resetFirst, 0.8, 1.15), baseHz)) < 2.0,
+               "a host clearing every control doesn't leave notes 2 semitones flat");
 
         const auto bentDown = renderWheels ({}, noteA3, 1.2f, 2, Wheels::vibrato,
                                             [&] (int b, juce::MidiBuffer& m) { if (at (b, 20)) m.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0); });
@@ -1888,6 +2003,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Tape ----
+    if (inThisPart())
     {
         // How loud one frequency is in a stretch of samples (a whole number of cycles, so it reads cleanly).
         auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
@@ -2041,6 +2157,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Half Time ----
+    if (inThisPart())
     {
         // A host that is playing, from a given song position (in beats), at 120 BPM.
         struct PlayingHost : juce::AudioPlayHead
@@ -2150,6 +2267,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Bass presets: the low end stays in the middle ----
+    if (inThisPart())
     {
         // Plays a low C (C2 in FL Studio's naming) for 3 seconds and compares the left/right difference to the sum, below
         // about 150 Hz. Long enough that slowly beating copies are measured across their beat, not at one moment.
@@ -2196,6 +2314,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Glide and Mono ----
+    if (inThisPart())
     {
         struct Event { double seconds; bool on; int note; };
         // A sine wave played with timed key presses; returns the left channel.
@@ -2330,6 +2449,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Sub ----
+    if (inThisPart())
     {
         auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
         {
@@ -2405,6 +2525,7 @@ int main (int argc, char** argv)
     }
 
     // ---- The Play view: library, Play page, High Pass and Slope ----
+    if (inThisPart())
     {
         // The library.
         {
@@ -2557,6 +2678,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Filter circuits: the Ladder ----
+    if (inThisPart())
     {
         constexpr float ladder = (float) Circuits::ladder;
         auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
@@ -2747,6 +2869,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Filter circuits: the Diode ----
+    if (inThisPart())
     {
         constexpr float diode = (float) Circuits::diode;
         auto amplitudeAt = [] (const std::vector<float>& samples, double hz, double fromSeconds, double toSeconds)
@@ -2847,6 +2970,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Distortion: Soft and Overdrive ----
+    if (inThisPart())
     {
         auto amplitudeAt = [] (const std::vector<float>& samples, double hz)
         {
@@ -2893,6 +3017,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Chords: the chord progression generator ----
+    if (inThisPart())
     {
         using namespace Chords;
 
@@ -3297,6 +3422,59 @@ int main (int argc, char** argv)
             check (ons == (int) expected.size() && timesOk, "the MIDI file plays the chords in their style, every note in its place");
         }
 
+        // ---- The dragged file plays what LAPiZ plays ----
+        {
+            // Every key, mood and style: the file is written, read back and compared with the notes the player sends.
+            juce::Random random (113);
+            const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("LapizDragTest.mid");
+            using Hit = std::pair<int, int>; // when (in ticks) and which note
+            auto readHits = [&file] (std::vector<Hit>& hits)
+            {
+                juce::FileInputStream in (file);
+                juce::MidiFile midi;
+                if (! in.openedOk() || ! midi.readFrom (in) || midi.getNumTracks() != 1)
+                    return false;
+                for (const auto* event : *midi.getTrack (0))
+                {
+                    if (event->message.isPitchWheel() || event->message.isController())
+                        return false; // nothing that could bend or change the instrument it's dropped on
+                    if (event->message.isNoteOn())
+                        hits.push_back ({ juce::roundToInt (event->message.getTimeStamp()), event->message.getNoteNumber() });
+                }
+                return true;
+            };
+            bool same = true;
+            for (int roll = 0; roll < 96; ++roll)
+            {
+                auto p = make (random, Mood::any, roll % 12, 4, Style::any);
+                rollLine (random, p, roll % 2 == 0 ? Line::melody : Line::bassline);
+                std::vector<Hit> dragged, played;
+                same = same && writeMidi (toMidi (p, 120.0), file) && readHits (dragged)
+                            && writeMidi (lineToMidi (p, 120.0), file) && readHits (dragged);
+
+                ChordPlayer player;
+                player.setProgression (p);
+                player.playAll();
+                constexpr double rate = 9600.0; // 120 beats a minute: 4800 samples a beat, 50 a tick
+                for (int block = 0; block < (int) (totalBeats (p) * 4800.0) / 480 + 2; ++block)
+                {
+                    juce::MidiBuffer out;
+                    player.process (out, 480, rate, 120.0);
+                    for (const auto metadata : out)
+                        if (metadata.getMessage().isNoteOn())
+                            played.push_back ({ juce::roundToInt ((block * 480 + metadata.samplePosition) / 50.0), metadata.getMessage().getNoteNumber() });
+                }
+                auto byNote = [] (const Hit& a, const Hit& b) { return std::pair (a.second, a.first) < std::pair (b.second, b.first); };
+                std::sort (dragged.begin(), dragged.end(), byNote);
+                std::sort (played.begin(), played.end(), byNote);
+                same = same && ! dragged.empty() && dragged.size() == played.size();
+                for (size_t n = 0; same && n < dragged.size(); ++n)
+                    same = dragged[n].second == played[n].second && std::abs (dragged[n].first - played[n].first) <= 1;
+            }
+            file.deleteFile();
+            check (same, "the MIDI you drag out has the same notes LAPiZ plays, in every key");
+        }
+
         // ---- Melodies and basslines ----
         {
             juce::Random random (57);
@@ -3455,6 +3633,7 @@ int main (int argc, char** argv)
     }
 
     // ---- 1.12: Wave 2, Pitch Drop, Noise, Touch, LFO 2, Phaser, Shimmer and the safety limiter ----
+    if (inThisPart())
     {
         using Settings = std::vector<Setting>;
         // Plays one note at the given velocity and returns the left channel.
@@ -3697,6 +3876,7 @@ int main (int argc, char** argv)
     }
 
     // ---- Updates ----
+    if (inThisPart())
     {
         using namespace UpdateLogic;
         check (isNewer ("1.2.0", "1.1.0") && isNewer ("v1.10", "1.9.0") && isNewer ("2.0", "1.99.99"),

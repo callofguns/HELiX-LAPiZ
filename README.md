@@ -1,7 +1,7 @@
 # LAPiZ
 
 An infinite analog synth plugin by HELiX for FL Studio (VST3, Windows). Click the die ("Surprise me") and
-LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 159 built-in sounds are
+LAPiZ makes a brand-new, musical sound from scratch, so there are endless presets; 260 built-in sounds are
 there to start from too. It is built on wavetables and made to be powerful but easy for beginners:
 plain-English controls, hover help on everything and live visual feedback.
 
@@ -9,7 +9,7 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Advanced**: the full synth, on five tabs:
   - **Main** tab: pick a wavetable, shape the tone with a filter (Clean; **Ladder**, a model of the classic transistor ladder filter in vintage analog synths; or **Diode**, a model of the squelchy diode ladder behind acid basslines), add analog drift and warmth with one knob, and set how notes start and end.
   - **Waves** tab: draw your own wavetables with the mouse, blend between keyframes, save them as .wav.
-  - **Layers** tab: **Wave 2**, a second wave layered on the first (the same wavetable or another built-in one, with its own Wave Shape, Pitch in semitones and Fine tuning; the two together stay as loud as one); **Pitch Drop**, a pitch envelope that starts each note up to 4 octaves above or below its key and swoops in (kicks, zaps, 808 slides); **Touch**, so harder notes are brighter; **Noise**, breath and air through the filter, for the whole note or as a short chiff at its start; and **LFO 2**, a second movement for another control, always running in time with the song.
+  - **Layers** tab: **Wave 2**, a second wave layered on the first (the same wavetable or another built-in one, with its own Wave Shape, Pitch in semitones and Fine tuning; the two together stay as loud as one); **Pitch Drop**, a pitch envelope that starts each note up to 4 octaves above or below its key and swoops in (kicks, zaps, 808 slides); **Touch**, so harder notes are brighter; **Noise**, breath and air through the filter, for the whole note or as a short chiff at its start; and **LFO 2**, a second movement for another control, in time with the song or at its own speed.
   - **Movement** tab: filter envelope ("Brightness over time"), an LFO ("Movement"), Sub and Glide, and unison ("Thickness": up to 8 detuned copies per note).
   - **Effects** tab: distortion (Soft, or **Overdrive**: the lows stay clean while the mids growl, like the classic green pedals), chorus, **phaser**, ping-pong delay, reverb (with **Shimmer**, which makes the tail ring an octave higher as it fades) and tape. Tape comes last, as if the whole sound were recorded to tape: soft saturation with a little extra low end and a softer top (Warmth), slow pitch drift like an old tape machine (Wobble) and a touch of hiss (Hiss). Along the bottom, **Half Time** plays everything at half speed (an octave lower and twice as slow) in time with the song, in stretches of 1/4, 1/2 or a bar; automate it for half-time drops.
 - **Chords** (the button between Play and Advanced): a chord progression generator. **Roll a progression** for a new one every click, or pick the key (or Any key), the mood (Happy, Sad, Dreamy, Dark, Epic, Chill or Any mood) and 4 or 8 chords; the arrows go back to earlier rolls. The **Style** plays them as held chords (Block), in eighths (Pulse), strummed like a guitar (Strum) or one note at a time (Arp), or Any style for a different one each roll. Each chord shows its name, its Roman numeral and the notes on a little keyboard, and the notes are voiced so they move smoothly, with the root in the bass. **Roll a melody** (or a bassline) adds a line that fits the chords. Click a chord to hear it, or **Play** to hear them all on the current sound, a bar each at the song's tempo. Drag the chords (and the line, on its own) straight into FL Studio as MIDI, or **Save MIDI** (Documents\LAPiZ\Chords). Your project remembers its progression.
@@ -33,7 +33,7 @@ plain-English controls, hover help on everything and live visual feedback.
 - **Share codes** (the Share button beside the die, or the preset list): **Copy sound code** puts the whole sound on
   the clipboard as one line of text (like `LAPiZ-1-eNpj...`) to paste anywhere; **Paste sound code** loads one, exactly
   as it was made. A roll's code is a couple of hundred characters; a drawn wavetable makes it longer.
-- **Presets**: 159 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses; save or load your own (Documents\LAPiZ\Presets).
+- **Presets**: 260 built-in sounds, soft and magical: pads and arps (including ten warm, tape-style pads), plucks, keys, bells, leads (some sliding, one note at a time), textures and drones, and thick reese, wobble, acid, ladder and diode basses. Among the newest, 25 show off the Layers tab, the Phaser and Shimmer, and 35 lean on vintage circuits: the Ladder and Diode filters, detuned pairs, overdrive and tape. Another 41 go further out: struck and plucked instruments, sync and folded waves, swells and odd textures. Save or load your own (Documents\LAPiZ\Presets).
   Star the ones you like to find them at the top of the list.
 - **Any size**: drag the bottom-right corner, or pick 75 % to 200 % in the settings menu. LAPiZ remembers your size.
 - **Smooth springy motion**: pages and tabs slide over with a soft blur, the highlight under the chosen tab stretches across to the new one, the die spins and lands on a new face, knobs and sliders glide to a new sound with the numbers counting along, the waves spring up from flat, buttons squish when pressed, and names and messages change with an iOS-style blur. Turn Animations off in the settings menu (LAPiZ also starts with them off if Windows' own animation effects are off).
@@ -68,6 +68,7 @@ Then:
 
 The plugin is copied to `Documents\VST3` after every build (FL Studio must be closed while building).
 Run the tests with `build\LapizTests_artefacts\Release\LapizTests.exe` (exit code 0 means all passed).
+To run them faster, start several copies with `--part <part> <parts>` (parts count from 0), each with its own `HOME` and `TMPDIR` on Linux.
 
 To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build in Release, then run:
 

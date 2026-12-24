@@ -1,12 +1,30 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lapiz VERSION 1.12.0 LANGUAGES C CXX)
+project(Lapiz VERSION 1.13.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # JUCE lives in libs/JUCE (pinned to release 9.0.4).
 add_subdirectory(libs/JUCE)
+
+# JUCE gives the host a hidden control for each MIDI controller and has them all rest at 0. For the pitch wheel 0 is all
+# the way down, not the middle, so a host that puts a plugin's controls back at rest made LAPiZ play 2 semitones flat.
+# This makes the wheel rest in the middle.
+set(juceVst3Wrapper "${CMAKE_CURRENT_SOURCE_DIR}/libs/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+set(wheelAtBottom "parameterToMidiControllerOffset, nullptr, 0, 0,")
+set(wheelInMiddle "parameterToMidiControllerOffset, nullptr, i == Vst::kPitchBend ? 0.5 : 0.0, 0,")
+file(READ "${juceVst3Wrapper}" juceVst3Source)
+string(FIND "${juceVst3Source}" "${wheelInMiddle}" alreadyFixed)
+if(alreadyFixed EQUAL -1)
+    string(FIND "${juceVst3Source}" "${wheelAtBottom}" canFix)
+    if(canFix EQUAL -1)
+        message(FATAL_ERROR "JUCE's VST3 wrapper has changed: check where its pitch wheel control rests, then update this fix.")
+    endif()
+    string(REPLACE "\r" "" juceVst3Source "${juceVst3Source}")
+    string(REPLACE "${wheelAtBottom}" "${wheelInMiddle}" juceVst3Source "${juceVst3Source}")
+    file(WRITE "${juceVst3Wrapper}" "${juceVst3Source}")
+endif()
 
 # Release builds (made by .github/workflows/release.yml) turn this on so the plugin updates itself
 # from GitHub Releases. Leave it off for your own builds, or they'd replace themselves with the published version.
