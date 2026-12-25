@@ -68,6 +68,7 @@ test('a Checkout Session uses the product\'s default price, with Managed Payment
   assert.deepEqual(stripe.calls.sessions, [{
     line_items: [{ price: 'price_test', quantity: 1 }],
     managed_payments: { enabled: true },
+    allow_promotion_codes: true,
     mode: 'payment',
     success_url: 'https://callofguns.github.io/HELiX-LAPiZ/thanks.html?session_id={CHECKOUT_SESSION_ID}',
     cancel_url: 'https://callofguns.github.io/HELiX-LAPiZ/download.html',

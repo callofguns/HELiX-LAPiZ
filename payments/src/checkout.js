@@ -21,6 +21,7 @@ export async function createCheckoutSession(stripe, store, {
   const session = await stripe.checkout.sessions.create({
     line_items: [{ price: priceId, quantity: 1 }],
     managed_payments: { enabled: true },
+    allow_promotion_codes: true, // shows the box for a discount code; the codes themselves live in Stripe
     mode: 'payment',
     success_url: successUrl,
     cancel_url: cancelUrl,
