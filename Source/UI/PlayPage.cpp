@@ -34,6 +34,9 @@ PlayPage::PlayPage (LapizAudioProcessor& p, HelpRegistrar registerHelp)
     registerHelp (rollBar.getRollButton(), "Roll a new sound: the die makes a brand-new sound from scratch, always a musical one. "
                                            "Every roll is different: many grow a wavetable of their own that no other sound has, and the die stays "
                                            "away from your last few rolls. Pick what kind of sound to roll from the menu beside it.");
+    registerHelp (rollBar.getSmartButton(), "Smart die on or off: when it's on, rolls lean toward the sounds you starred (every roll is still new, "
+                                            "and some ignore your stars to surprise you). Take a star off and the die forgets that sound.");
+    registerHelp (rollBar.getSmartMenuButton(), "Smart die options: how close rolls stay to the sounds you starred, and how many it's learning from.");
     registerHelp (rollBar.getBackButton(), "Back: returns to your previous roll, with any changes you made to it. "
                                            "After loading a preset, it takes you back to your last roll.");
     registerHelp (rollBar.getForwardButton(), "Forward: goes to your next roll again, after you've gone back.");
@@ -210,6 +213,8 @@ juce::String PlayPage::tagLine() const
     if (value ("sub") > 0.005f)   parts.add ("Sub " + Format::percent (value ("sub")));
     if (value ("unisonVoices") > 1.5f) parts.add (juce::String (juce::roundToInt (value ("unisonVoices"))) + " copies");
     parts.add (processor.getTableChoice().name);
+    if (const auto leaning = processor.getRollLeaning(); leaning.isNotEmpty())
+        parts.add ("Leaning toward " + leaning);
     if (processor.getRollLocks() != 0)
         parts.add ("Keeping the " + RollBar::lockedParts (processor.getRollLocks()));
     return parts.joinIntoString ("  \xc2\xb7  ");
@@ -244,13 +249,13 @@ void PlayPage::paint (juce::Graphics& g)
         const auto boldFont = Theme::bold (12.5f), plainFont = Theme::regular (12.5f);
         const float firstWidth = juce::GlyphArrangement::getStringWidth (boldFont, first);
         const float restWidth = juce::GlyphArrangement::getStringWidth (plainFont, rest);
-        const float x = area.getCentreX() - (firstWidth + restWidth) * 0.5f;
+        const float x = juce::jmax (area.getX() + 14.0f, area.getCentreX() - (firstWidth + restWidth) * 0.5f); // a long line ends in "..."
         gg.setFont (boldFont);
         gg.setColour (pp.ink);
         gg.drawText (first, juce::Rectangle<float> (x, area.getY(), firstWidth + 2.0f, area.getHeight()), juce::Justification::centredLeft);
         gg.setFont (plainFont);
         gg.setColour (pp.soft);
-        gg.drawText (rest, juce::Rectangle<float> (x + firstWidth, area.getY(), restWidth + 4.0f, area.getHeight()), juce::Justification::centredLeft);
+        gg.drawText (rest, juce::Rectangle<float> (x + firstWidth, area.getY(), juce::jmin (restWidth + 4.0f, area.getRight() - 14.0f - x - firstWidth), area.getHeight()), juce::Justification::centredLeft);
     });
 
     g.setColour (p.ink);

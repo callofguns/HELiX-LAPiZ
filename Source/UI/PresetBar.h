@@ -50,7 +50,7 @@ public:
         nameButton.onClick     = [this] { showList(); };
         saveButton.onClick     = [this] { save(); };
         favoriteButton.onClick = [this] { toggleFavorite(); };
-        surpriseButton.onClick = [this] { processor.loadSurprise ((Surprise::Kind) Settings::loadRollKind()); };
+        surpriseButton.onClick = [this] { Favorites::roll (processor); };
         surpriseButton.setAccent (true); // the die is LAPiZ's main idea, so it's in color
 
         processor.addChangeListener (this);

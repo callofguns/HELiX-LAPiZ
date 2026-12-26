@@ -26,6 +26,11 @@ plain-English controls, hover help on everything and live visual feedback.
   Rolls also use the Layers tab, the phaser and Shimmer now and then (a second wave, a pitch swoop, breath, a second movement), so two rolls of the same kind sound further apart.
   About a third of rolls **grow a wavetable of their own** (a "rolled wave" no other sound has), some start from a
   built-in sound and change it all over, and the die stays away from your last few rolls, so it doesn't repeat itself.
+- **Smart die** (the Smart switch beside the big button): rolls lean toward the sounds you starred, built-in ones and your
+  own. Each smart roll picks one of your stars, makes a crowd of new rolls of that kind and keeps one that sounds close to it,
+  so it's still a brand-new sound; the line under the button says which star it leans toward. It starts gently and leans
+  more as you star more, and some rolls always ignore your stars. The arrow beside the switch picks how close to stay (Close to my stars,
+  Balanced or Adventurous). Take a star off and the die forgets that sound; turn Smart off and the die rolls as if nothing were starred.
 - **Mix** (the two rings beside the die): blends the sound playing with another (a favorite, one of your last rolls, a
   built-in sound or one of your presets) into a new sound between the two, taking some parts from each and blending
   the rest, with a wave that morphs from one sound's wave to the other's. **Mix again** makes another blend of the

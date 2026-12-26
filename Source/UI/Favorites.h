@@ -1,9 +1,12 @@
 #pragma once
 
+#include <map>
+#include <vector>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Settings.h"
 #include "../FactoryPresets.h"
 #include "../PluginProcessor.h"
+#include "../Taste.h"
 
 // Starring the sound that's playing, shared by the star in the preset bar and the one beside the Roll button.
 // A built-in preset is remembered as "factory:<name>", one of yours as "file:<full path>". A roll of the die
@@ -90,5 +93,48 @@ namespace Favorites
             favorites.add (key);
         Settings::saveFavorites (favorites);
         return true;
+    }
+
+    // ---- The smart die (Taste.h): what you starred, as the die sees it ----
+
+    // Your stars, newest last. A preset file is only read again when it has changed. Message thread only.
+    inline std::vector<Taste::Star> taste (const LapizAudioProcessor& processor)
+    {
+        constexpr size_t most = 200; // the newest, if you've starred more than that
+        struct Known { juce::int64 changed = 0; bool readable = false; Taste::Star star; };
+        static std::map<juce::String, Known> known;
+
+        auto items = list();
+        if (items.size() > most)
+            items.erase (items.begin(), items.end() - (std::ptrdiff_t) most);
+        std::vector<Taste::Star> stars;
+        std::map<juce::String, Known> stillThere;
+        for (auto& item : items)
+        {
+            const auto changed = item.factoryIndex >= 0 ? (juce::int64) 1 : item.file.getLastModificationTime().toMilliseconds();
+            auto entry = known[item.key];
+            if (entry.changed != changed)
+            {
+                Snapshot sound;
+                entry.changed = changed;
+                entry.readable = item.factoryIndex >= 0 || processor.snapshotOfFile (item.file, sound);
+                if (item.factoryIndex >= 0)
+                    sound = processor.snapshotOfFactoryPreset (item.factoryIndex);
+                if (entry.readable)
+                    entry.star = processor.starOf (sound);
+            }
+            if (entry.readable)
+                stars.push_back (entry.star);
+            stillThere[item.key] = std::move (entry);
+        }
+        known = std::move (stillThere);
+        return stars;
+    }
+
+    // Rolls the die, leaning toward your stars if the smart die is on. Both dice (the big one and the header's) do this.
+    inline void roll (LapizAudioProcessor& processor)
+    {
+        processor.setTaste (Settings::loadSmartDie() ? taste (processor) : std::vector<Taste::Star>(), (Taste::Lean) Settings::loadSmartLean());
+        processor.loadSurprise ((Surprise::Kind) Settings::loadRollKind());
     }
 }

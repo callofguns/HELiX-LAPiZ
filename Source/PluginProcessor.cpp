@@ -963,32 +963,75 @@ void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kin
         const auto choice = getTableChoice();
         lockedTable = choice.kind == TableChoice::Kind::factory ? choice.factoryIndex : Surprise::customTable;
     }
-    // Never the same sound twice in a row: the die makes a few candidates and keeps the one least like your last
-    // rolls (its kind, wavetable, envelope, filter, movement and effects all count). The first roll just takes the first.
     Surprise::Sound sound;
     std::vector<float> chosenPrint;
-    float farthest = -1.0f;
-    for (int candidate = 0; candidate < (recentRolls.empty() ? 1 : 6); ++candidate)
+    juce::String leaning;
+
+    // The smart die: from a crowd of rolls, one that's close to a sound you starred (Taste.h).
+    if (! tasteStars.empty() && random.nextFloat() < Taste::leanChance (tasteLean, (int) tasteStars.size()))
     {
-        auto option = Surprise::make (random, kind, lockedTable);
-        auto print = fingerprint (option);
-        float nearest = std::numeric_limits<float>::max();
-        for (auto& recent : recentRolls)
+        const auto character = Taste::characterOf (tasteLean);
+        const auto weights = tasteWeights();
+        const int wanted = (int) kind - 1; // -1 for Anything
+
+        // A few rolls of each kind show what kind of sound each star is.
+        Taste::Samples samples (Surprise::kindNames.size() - 1);
+        for (int k = 0; k < (int) samples.size(); ++k)
+            for (int i = 0; i < 12; ++i)
+                samples[(size_t) k].push_back (fingerprint (Surprise::make (random, (Surprise::Kind) (k + 1), lockedTable)));
+        const int star = Taste::pickStar (random, tasteStars, samples, wanted, weights, lastLeaning);
+        if (star >= 0)
         {
-            float distance = print.back() == recent.back() ? 0.0f : 3.0f; // a different wavetable counts for the most
-            for (size_t i = 0; i + 1 < print.size(); ++i)
-                distance += std::abs (print[i] - recent[i]);
-            nearest = std::min (nearest, distance);
+            const auto& leanOn = tasteStars[(size_t) star];
+            const auto starKind = wanted >= 0 ? kind : (Surprise::Kind) (1 + Taste::kindOf (leanOn, samples, weights));
+            std::vector<Surprise::Sound> options;
+            std::vector<std::vector<float>> prints;
+            std::vector<float> fresh;
+            for (int candidate = 0; candidate < character.candidates; ++candidate)
+            {
+                options.push_back (Surprise::make (random, starKind, lockedTable));
+                prints.push_back (fingerprint (options.back()));
+                float nearest = std::numeric_limits<float>::max(); // how unlike your last rolls it sounds
+                for (auto& recent : recentRolls)
+                    nearest = std::min (nearest, Taste::distance (prints.back(), recent, weights));
+                fresh.push_back (nearest);
+            }
+            const auto choice = (size_t) Taste::pickCandidate (leanOn, prints, fresh, weights, character.stale);
+            sound = std::move (options[choice]);
+            chosenPrint = std::move (prints[choice]);
+            leaning = lastLeaning = leanOn.name;
         }
-        if (nearest > farthest)
+    }
+
+    // Otherwise, never the same sound twice in a row: the die makes a few candidates and keeps the one least like your
+    // last 12 rolls (its kind, wavetable, envelope, filter, movement and effects all count). The first roll just takes
+    // the first.
+    if (chosenPrint.empty())
+    {
+        float farthest = -1.0f;
+        for (int candidate = 0; candidate < (recentRolls.empty() ? 1 : 6); ++candidate)
         {
-            farthest = nearest;
-            sound = std::move (option);
-            chosenPrint = std::move (print);
+            auto option = Surprise::make (random, kind, lockedTable);
+            auto print = fingerprint (option);
+            float nearest = std::numeric_limits<float>::max();
+            for (size_t r = recentRolls.size() - std::min ((size_t) 12, recentRolls.size()); r < recentRolls.size(); ++r)
+            {
+                const auto& recent = recentRolls[r];
+                float distance = print.back() == recent.back() ? 0.0f : 3.0f; // a different wavetable counts for the most
+                for (size_t i = 0; i + 1 < print.size(); ++i)
+                    distance += std::abs (print[i] - recent[i]);
+                nearest = std::min (nearest, distance);
+            }
+            if (nearest > farthest)
+            {
+                farthest = nearest;
+                sound = std::move (option);
+                chosenPrint = std::move (print);
+            }
         }
     }
     recentRolls.push_back (std::move (chosenPrint));
-    if (recentRolls.size() > 12)
+    if (recentRolls.size() > 60) // smart rolls look back further: they gather around your stars, so two could come out alike
         recentRolls.erase (recentRolls.begin());
 
     for (int lock = 0; lock < Surprise::numLocks; ++lock)
@@ -1013,41 +1056,82 @@ void LapizAudioProcessor::loadSurprise (juce::Random& random, Surprise::Kind kin
     applySound (sound.name, keepWave ? -1 : sound.table, sound.settings,
                 keepWave || sound.growSeed == 0 ? juce::String() : "grow:" + juce::String ((juce::int64) sound.growSeed));
     addRoll (sound.name);
+    rolls.back().leaning = leaning;
 }
 
 // A new sound (a roll, a mix, a variation or a shared code) goes on the end of the rolls, so going back never loses one.
 void LapizAudioProcessor::addRoll (const juce::String& name)
 {
-    rolls.push_back ({ name, createStateXml() });
+    rolls.push_back ({ name, createStateXml(), {} });
     if ((int) rolls.size() > maxRolls)
         rolls.erase (rolls.begin());
     rollPosition = (int) rolls.size() - 1;
     sendChangeMessage(); // the history buttons follow
 }
 
-// What a roll is like, as numbers the die compares (each weighted by how much it changes the sound), and its
-// wavetable last.
+// What a sound is like, as numbers the die compares. `differs` is how much each one counts toward two rolls being
+// different; `heard` is how much it counts toward a roll sounding like a star, fitted to recordings of rolls
+// beside built-in sounds: how a note starts and how bright it is count for the most.
+struct RollFeature { const char* id; float differs, heard; };
+static constexpr RollFeature rollFeatures[] {
+    { "position", 0.5f, 0.7f }, { "attack", 1.0f, 2.0f }, { "decay", 0.5f, 0.4f }, { "sustain", 0.5f, 1.3f },
+    { "release", 0.7f, 0.6f }, { "filterType", 0.7f, 0.5f }, { "cutoff", 1.0f, 2.0f }, { "resonance", 0.5f, 0.3f },
+    { "circuit", 0.5f, 0.3f }, { "fenvAmount", 0.5f, 1.3f }, { "lfoTarget", 0.3f, 0.3f }, { "lfoAmount", 0.5f, 1.3f },
+    { "unisonVoices", 0.7f, 0.5f }, { "unisonDetune", 0.3f, 0.2f }, { "analog", 0.2f, 0.1f }, { "sub", 0.3f, 0.3f },
+    { "mono", 0.5f, 0.8f }, { "chorusOn", 0.4f, 0.2f }, { "delayOn", 0.5f, 0.4f }, { "reverbOn", 0.3f, 0.4f },
+    { "distOn", 0.5f, 0.3f }, { "tapeOn", 0.3f, 0.2f }, { "halfTimeOn", 0.5f, 0.8f }, { "lowCut", 0.3f, 0.3f },
+    { "osc2Level", 0.5f, 0.3f }, { "noiseLevel", 0.4f, 0.4f }, { "pitchEnvAmount", 0.6f, 1.0f }, { "lfo2Amount", 0.3f, 0.2f },
+    { "phaserOn", 0.4f, 0.2f }, { "reverbShimmer", 0.4f, 0.3f }
+};
+
+// The features of a sound, and its wavetable last. valueOf gives a control's value (0 to 1), or the default passed to it.
+std::vector<float> LapizAudioProcessor::fingerprint (const std::function<float (const char*, float)>& valueOf, float wavetable) const
+{
+    std::vector<float> print;
+    for (auto& feature : rollFeatures)
+        print.push_back (valueOf (feature.id, parameters.getParameter (feature.id)->getDefaultValue()) * feature.differs);
+    print.push_back (wavetable);
+    return print;
+}
+
 std::vector<float> LapizAudioProcessor::fingerprint (const Surprise::Sound& sound) const
 {
-    static const std::pair<const char*, float> features[] {
-        { "position", 0.5f }, { "attack", 1.0f }, { "decay", 0.5f }, { "sustain", 0.5f }, { "release", 0.7f },
-        { "filterType", 0.7f }, { "cutoff", 1.0f }, { "resonance", 0.5f }, { "circuit", 0.5f }, { "fenvAmount", 0.5f },
-        { "lfoTarget", 0.3f }, { "lfoAmount", 0.5f }, { "unisonVoices", 0.7f }, { "unisonDetune", 0.3f }, { "analog", 0.2f },
-        { "sub", 0.3f }, { "mono", 0.5f }, { "chorusOn", 0.4f }, { "delayOn", 0.5f }, { "reverbOn", 0.3f }, { "distOn", 0.5f },
-        { "tapeOn", 0.3f }, { "halfTimeOn", 0.5f }, { "lowCut", 0.3f }, { "osc2Level", 0.5f }, { "noiseLevel", 0.4f },
-        { "pitchEnvAmount", 0.6f }, { "lfo2Amount", 0.3f }, { "phaserOn", 0.4f }, { "reverbShimmer", 0.4f } };
-    std::vector<float> print;
-    for (auto& [id, weight] : features)
+    return fingerprint ([this, &sound] (const char* id, float value)
+                        {
+                            for (auto& [setting, real] : sound.settings)
+                                if (setting == id)
+                                    value = parameters.getParameter (id)->convertTo0to1 (real);
+                            return value;
+                        },
+                        sound.growSeed != 0 ? Taste::ownWave + (float) (sound.growSeed % 100000) : (float) sound.table);
+}
+
+Taste::Star LapizAudioProcessor::starOf (const Snapshot& sound) const
+{
+    const bool builtIn = sound.recipe.startsWith ("factory:") && TableRecipes::isSimple (sound.recipe);
+    const float wavetable = builtIn ? (float) sound.recipe.fromFirstOccurrenceOf (":", false, false).getIntValue() : Taste::ownWave;
+    return { sound.name, fingerprint ([&sound] (const char* id, float fallback) { return sound.get (id, fallback); }, wavetable) };
+}
+
+std::vector<float> LapizAudioProcessor::tasteWeights() const
+{
+    std::vector<float> weights;
+    for (auto& feature : rollFeatures)
     {
-        auto* param = parameters.getParameter (id);
-        float value = param->getDefaultValue();
-        for (auto& [setting, real] : sound.settings)
-            if (setting == id)
-                value = param->convertTo0to1 (real);
-        print.push_back (value * weight);
+        bool locked = false;
+        for (int lock = 0; lock < Surprise::numLocks; ++lock)
+            if ((rollLocks & (1 << lock)) != 0)
+                for (const char* id : Surprise::lockedControls (lock))
+                    locked = locked || juce::String (id) == feature.id;
+        weights.push_back (locked ? 0.0f : feature.heard / feature.differs);
     }
-    print.push_back (sound.growSeed != 0 ? 100.0f + (float) (sound.growSeed % 100000) : (float) sound.table);
-    return print;
+    weights.push_back ((rollLocks & Surprise::lockWave) != 0 ? 0.0f : 1.0f);
+    return weights;
+}
+
+juce::String LapizAudioProcessor::getRollLeaning() const
+{
+    return isOnRoll() ? rolls[(size_t) rollPosition].leaning : juce::String();
 }
 
 bool LapizAudioProcessor::isOnRoll() const

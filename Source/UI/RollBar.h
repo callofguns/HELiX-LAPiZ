@@ -10,10 +10,11 @@
 #include "Theme.h"
 #include "../PluginProcessor.h"
 #include "../Surprise.h"
+#include "../Taste.h"
 
 // The die, big, at the top of the Play page: LAPiZ's main idea is that every roll makes a brand-new sound.
-//   [<]  [ (die) Roll a new sound ]  [>]   [ Anything v ]  [lock]  [star]  [mix]  [share]
-// The arrows go back and forward through your rolls, the menu picks what kind of sound to roll, the padlock
+//   [on/off Smart] [v]   [<]  [ (die) Roll a new sound ]  [>]   [ Anything v ]  [lock]  [star]  [mix]  [share]
+// Smart makes rolls lean toward the sounds you starred, and the menu beside it picks how close. The arrows go back and forward through your rolls, the menu picks what kind of sound to roll, the padlock
 // picks parts of the sound to keep while the rest is rolled, the star keeps the roll among your favorites in
 // one click (saving it into your presets first), the rings mix this sound with another (or vary it), and Share
 // copies the sound as a code or loads one.
@@ -22,14 +23,18 @@ class RollBar : public juce::Component, private juce::ChangeListener
 public:
     explicit RollBar (LapizAudioProcessor& p) : processor (p)
     {
-        for (juce::Component* c : { (juce::Component*) &back, (juce::Component*) &roll, (juce::Component*) &forward,
+        for (juce::Component* c : { (juce::Component*) &smart, (juce::Component*) &smartMenu, (juce::Component*) &back, (juce::Component*) &roll, (juce::Component*) &forward,
                                     (juce::Component*) &kind, (juce::Component*) &locks, (juce::Component*) &keep,
                                     (juce::Component*) &mix, (juce::Component*) &share })
             addAndMakeVisible (c);
         processor.setRollLocks (Settings::loadRollLocks());
         locks.onClick = [this] { showLocks(); };
 
-        roll.onClick    = [this] { processor.loadSurprise ((Surprise::Kind) Settings::loadRollKind()); };
+        smartMenu.setButtonText ({}); // just the arrow
+        smart.onClick     = [this] { Settings::saveSmartDie (smart.getToggleState()); };
+        smartMenu.onClick = [this] { showSmart(); };
+
+        roll.onClick    = [this] { Favorites::roll (processor); };
         back.onClick    = [this] { processor.backToRoll(); };
         forward.onClick = [this] { processor.forwardToRoll(); };
         kind.onClick    = [this] { showKinds(); };
@@ -54,6 +59,7 @@ public:
     std::function<void()> onFavoritesChanged; // so the other stars can follow
     void refresh()
     {
+        smart.setToggleState (Settings::loadSmartDie(), juce::dontSendNotification);
         back.setEnabled (processor.canGoBackToRoll());
         forward.setEnabled (processor.canGoForwardToRoll());
         keep.setEnabled (Favorites::canStar (processor));
@@ -82,6 +88,8 @@ public:
 
     // The parts, for hover help and the tests.
     juce::Button& getRollButton()    { return roll; }
+    juce::Button& getSmartButton()   { return smart; }
+    juce::Button& getSmartMenuButton() { return smartMenu; }
     juce::Button& getBackButton()    { return back; }
     juce::Button& getForwardButton() { return forward; }
     juce::Button& getKindButton()    { return kind; }
@@ -91,12 +99,17 @@ public:
     juce::Button& getShareButton()   { return share; }
 
     // How wide the whole row is, and where the middle of the Roll button is, so the page can center it.
-    static constexpr int rowWidth = 34 + 6 + 210 + 6 + 34 + 14 + 112 + 6 + 34 + 6 + 34 + 6 + 34 + 6 + 34;
-    static constexpr int rollCentre = 34 + 6 + 105;
+    static constexpr int smartWidth = 88 + 4 + 28 + 14;
+    static constexpr int rowWidth = smartWidth + 34 + 6 + 210 + 6 + 34 + 14 + 112 + 6 + 34 + 6 + 34 + 6 + 34 + 6 + 34;
+    static constexpr int rollCentre = smartWidth + 34 + 6 + 105;
 
     void resized() override
     {
         auto area = getLocalBounds();
+        smart.setBounds (area.removeFromLeft (88));
+        area.removeFromLeft (4);
+        smartMenu.setBounds (area.removeFromLeft (28));
+        area.removeFromLeft (14);
         back.setBounds (area.removeFromLeft (34));
         area.removeFromLeft (6);
         roll.setBounds (area.removeFromLeft (210));
@@ -115,6 +128,57 @@ public:
     }
 
 private:
+    // A sliding switch with its name beside it.
+    class SmartSwitch : public juce::Button
+    {
+    public:
+        SmartSwitch() : juce::Button ("Smart") { setClickingTogglesState (true); setTitle ("Smart die"); }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool) override
+        {
+            const auto& p = Theme::get();
+            const bool on = getToggleState();
+            const auto track = getLocalBounds().toFloat().withWidth (34.0f).withSizeKeepingCentre (34.0f, 18.0f);
+            g.setColour (on ? p.sound : p.edge);
+            Theme::fillSquircle (g, track, 9.0f);
+            const auto knob = on && Theme::currentLook() == Theme::Look::daylight ? juce::Colours::white : p.ink;
+            g.setColour (highlighted ? knob.brighter() : knob);
+            g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ on ? track.getRight() - 9.0f : track.getX() + 9.0f, track.getCentreY() }));
+            g.setColour (on ? p.ink : p.soft);
+            g.setFont (Theme::regular (13.5f));
+            g.drawText ("Smart", getLocalBounds().withTrimmedLeft (42), juce::Justification::centredLeft);
+        }
+    };
+
+    // The smart die: on or off, how close to stay to your stars, and how many it's learning from.
+    void showSmart()
+    {
+        juce::PopupMenu menu;
+        const bool on = Settings::loadSmartDie();
+        const int stars = (int) Favorites::list().size();
+        menu.addSectionHeader ("Smart die");
+        menu.addItem (1, "Lean toward sounds I star", true, on);
+        menu.addSectionHeader ("How close");
+        for (int i = 0; i < (int) Taste::leanNames.size(); ++i)
+            menu.addItem (10 + i, Taste::leanNames[(size_t) i], on, i == Settings::loadSmartLean());
+        menu.addSeparator();
+        menu.addItem (-1, stars == 0 ? juce::String ("Star a sound to get started")
+                                     : "Learning from " + juce::String (stars) + (stars == 1 ? " starred sound" : " starred sounds"), false);
+
+        juce::Component::SafePointer<RollBar> safeThis (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&smartMenu),
+                            [safeThis] (int result)
+                            {
+                                if (safeThis == nullptr || result <= 0)
+                                    return;
+                                if (result == 1)
+                                    Settings::saveSmartDie (! Settings::loadSmartDie());
+                                else
+                                    Settings::saveSmartLean (result - 10);
+                                safeThis->refresh();
+                            });
+    }
+
     void showKinds()
     {
         juce::PopupMenu menu;
@@ -285,6 +349,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
 
     LapizAudioProcessor& processor;
+    SmartSwitch smart;
+    MenuButton smartMenu { "Smart die options" };
     IconButton back { "Back to the last roll", IconButton::Icon::previous }, forward { "Forward to the next roll", IconButton::Icon::next };
     DieButton roll { "Roll a new sound" };
     MenuButton kind { "Roll type" };
