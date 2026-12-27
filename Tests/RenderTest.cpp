@@ -456,7 +456,7 @@ static int saveWavesSnapshot (const juce::File& file)
 }
 
 // LapizTests.exe --window <file.png> [simple|waves|advanced|effects|play|chords] [daylight] [2x] [surprise]
-//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline] [locked]:
+//                [preset=<name>] [size=<percent>] [style=<Block|Pulse|Strum|Arp>] [line=melody|bassline] [locked] [star=<name> roll=<seed>]:
 // draws the whole plugin window on one tab and saves a picture of it (the website's screenshots).
 // Finds a button by its words or its title (what a screen reader says).
 static juce::Button* findButton (juce::Component& root, const juce::String& name)
@@ -518,6 +518,11 @@ static int saveWindowSnapshot (const juce::File& file, const juce::StringArray& 
         juce::Random random (7);
         processor.loadSurprise (random);
     }
+    for (auto& option : options)
+        if (option.startsWith ("star=")) // star=<preset>: the roll below leans toward it (the smart die)
+            for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
+                if (option.fromFirstOccurrenceOf ("=", false, false) == FactoryPresets::list()[(size_t) i].name)
+                    processor.setTaste ({ processor.starOf (processor.snapshotOfFactoryPreset (i)) }, Taste::Lean::close);
     for (auto& option : options)
         if (option.startsWith ("roll=")) // roll=<seed>: the die's roll from that seed
         {
@@ -1545,6 +1550,221 @@ int main (int argc, char** argv)
                   << sameTableTwice << " times (" << forgetfulSameTable << " without the memory)" << std::endl;
         check (signatures.size() >= 76, "80 rolls in a row are (almost) all different in character");
         check (sameTableTwice <= 2 && sameTableTwice < forgetfulSameTable, "rolls rarely play the same wavetable twice in a row");
+    }
+
+    // ---- The smart die: rolls lean toward your stars ----
+    auto presetIndex = [] (const juce::String& name)
+    {
+        for (int i = 0; i < (int) FactoryPresets::list().size(); ++i)
+            if (name == FactoryPresets::list()[(size_t) i].name)
+                return i;
+        return -1;
+    };
+    auto starsNamed = [&presetIndex] (const LapizAudioProcessor& p, const juce::StringArray& names)
+    {
+        std::vector<Taste::Star> stars;
+        for (auto& name : names)
+            stars.push_back (p.starOf (p.snapshotOfFactoryPreset (presetIndex (name))));
+        return stars;
+    };
+    const auto everything = LapizAudioProcessor().tasteWeights();
+    struct SmartRun { double toStars = 0.0, spread = 0.0, toOwn = 0.0; int leaning = 0, characters = 0, sameTwice = 0; std::set<juce::String> starsUsed; };
+    constexpr int smartCount = 120;
+    auto smartRun = [&] (const juce::StringArray& names, bool smart, Taste::Lean lean, Surprise::Kind kind)
+    {
+        LapizAudioProcessor p;
+        const auto stars = starsNamed (p, names);
+        p.setTaste (smart ? stars : std::vector<Taste::Star>(), lean);
+        juce::Random random (77);
+        SmartRun r;
+        std::vector<std::vector<float>> prints;
+        juce::StringArray characters;
+        juce::String last;
+        for (int i = 0; i < smartCount; ++i)
+        {
+            p.loadSurprise (random, kind);
+            const auto print = p.starOf (p.snapshot()).print;
+            float toStar = 1.0e9f, toRecent = 1.0e9f;
+            for (auto& star : stars)
+                toStar = std::min (toStar, Taste::distance (print, star.print, everything));
+            for (int k = juce::jmax (0, i - 12); k < i; ++k)
+                toRecent = std::min (toRecent, Taste::distance (print, prints[(size_t) k], everything));
+            r.toStars += toStar / smartCount;
+            if (i > 0)
+                r.spread += toRecent / (smartCount - 1);
+            prints.push_back (print);
+            auto character = p.snapshot().recipe + " "; // a rolled wave is its own, however alike the rest
+            for (float f : print)
+                character << juce::roundToInt (f * 6.0f) << " ";
+            characters.addIfNotAlreadyThere (character);
+            const auto leaning = p.getRollLeaning();
+            if (leaning.isNotEmpty())
+            {
+                ++r.leaning;
+                for (auto& star : stars)
+                    if (star.name == leaning)
+                        r.toOwn += Taste::distance (print, star.print, everything);
+                r.sameTwice += leaning == last ? 1 : 0;
+                r.starsUsed.insert (leaning);
+            }
+            last = leaning;
+        }
+        r.toOwn /= juce::jmax (1, r.leaning);
+        r.characters = characters.size();
+        return r;
+    };
+    auto saySmart = [&] (const char* what, const SmartRun& r)
+    {
+        std::cout << "      " << what << ": " << r.toStars << " from the nearest star, " << r.spread << " from the last 12 rolls, "
+                  << r.leaning << " of " << smartCount << " lean on " << r.starsUsed.size() << " stars, " << r.characters << " characters; "
+                  << r.toOwn << " from its own star" << std::endl;
+    };
+    using Surprise::Kind;
+    using Taste::Lean;
+    if (inThisPart())
+    {
+        const juce::StringArray taste { "Warm Pad", "Glass Cathedral", "Ladder Strings", "Fairy Bells", "Acid Squelch" };
+        const auto off = smartRun (taste, false, Lean::balanced, Kind::anything);
+        const auto adventurous = smartRun (taste, true, Lean::adventurous, Kind::anything);
+        const auto balanced = smartRun (taste, true, Lean::balanced, Kind::anything);
+        const auto close = smartRun (taste, true, Lean::close, Kind::anything);
+        saySmart ("off", off); saySmart ("adventurous", adventurous); saySmart ("balanced", balanced); saySmart ("close", close);
+        check (off.leaning == 0, "with the smart die off, or nothing starred, no roll leans toward anything");
+        check (adventurous.toStars < off.toStars && balanced.toStars < adventurous.toStars && close.toStars < balanced.toStars
+                   && close.toStars < off.toStars * 0.75,
+               "smart rolls are more like the sounds you starred, and Close to my stars the most");
+        check (adventurous.leaning < balanced.leaning && balanced.leaning < close.leaning && close.leaning < smartCount,
+               "some rolls still ignore your stars, more of them when Adventurous");
+        check (close.starsUsed.size() == 5 && balanced.starsUsed.size() == 5 && close.sameTwice == 0,
+               "rolls lean toward every star, never the same one twice in a row");
+        check (balanced.characters >= smartCount - 2 && close.characters >= smartCount - 2, "smart rolls are (almost) all different sounds");
+        check (close.spread > off.spread * 0.6, "smart rolls keep their distance from your last ones");
+    }
+    if (inThisPart())
+    {
+        const auto oneStar = smartRun ({ "Warm Pad" }, true, Lean::balanced, Kind::anything);
+        saySmart ("one star", oneStar);
+        check (oneStar.leaning > smartCount / 5 && oneStar.leaning < smartCount / 2, "with one star the die only leans a little");
+
+        const juce::StringArray pads { "Warm Pad", "Glass Cathedral", "Ladder Strings" };
+        const auto bassesFromPads = smartRun (pads, true, Lean::close, Kind::bass), padsFromPads = smartRun (pads, true, Lean::close, Kind::pad);
+        saySmart ("basses, with only pads starred", bassesFromPads); saySmart ("pads, with only pads starred", padsFromPads);
+        check (bassesFromPads.leaning <= smartCount / 20 && padsFromPads.leaning > smartCount / 2, "starred pads shape the pads you roll, not the basses");
+    }
+    if (inThisPart())
+    {
+        // Off, it's exactly the die it was: the same seeds make the same sounds.
+        LapizAudioProcessor plain, off;
+        off.setTaste ({}, Taste::Lean::close);
+        juce::Random a (5), b (5);
+        bool same = true;
+        for (int i = 0; i < 6; ++i)
+        {
+            plain.loadSurprise (a);
+            off.loadSurprise (b);
+            same = same && plain.getPresetName() == off.getPresetName() && plain.snapshot().values == off.snapshot().values;
+        }
+        check (same, "with the smart die off, the same seeds make the same rolls");
+
+        // Locked parts are kept, and only the rest is compared with your stars.
+        LapizAudioProcessor locked;
+        locked.setTaste (starsNamed (locked, { "Warm Pad", "Moonlit Haze", "Rust Choir" }), Taste::Lean::close);
+        locked.loadFactoryPreset (presetIndex ("Glass Pad"));
+        const auto before = locked.snapshot();
+        locked.setRollLocks (Surprise::lockWave | Surprise::lockEnvelope);
+        bool kept = true;
+        for (int i = 0; i < 6; ++i)
+        {
+            locked.loadSurprise (a);
+            for (int lock : { 0, 1 })
+                for (const char* id : Surprise::lockedControls (lock))
+                    kept = kept && std::abs (locked.snapshot().get (id) - before.get (id)) < 1.0e-4f;
+            kept = kept && locked.snapshot().recipe == before.recipe;
+        }
+        check (kept, "smart rolls keep the parts you locked");
+        locked.setRollLocks ((1 << Surprise::numLocks) - 1);
+        locked.loadSurprise (a);
+        check (locked.isOnRoll(), "with everything locked, a smart roll still works");
+
+        // Smart rolls play at a sensible level, like any roll.
+        bool levelsOk = true;
+        for (int seed = 0; seed < 24; ++seed)
+        {
+            const auto level = playChord ([&] (LapizAudioProcessor& p)
+            {
+                p.setTaste (starsNamed (p, { "Warm Pad", "Acid Squelch", "Laser Harp", "Fairy Bells", "Vintage Lead", "Deep Space" }), Taste::Lean::close);
+                juce::Random r (seed);
+                p.loadSurprise (r);
+            });
+            levelsOk = levelsOk && level.finite && level.peak < 1.0f && level.rms > 0.004;
+        }
+        check (levelsOk, "smart rolls are audible and below full scale");
+    }
+
+    // ---- The smart die: your stars, its switch and its settings ----
+    if (inThisPart())
+    {
+        const auto previousFavorites = Settings::loadFavorites();
+        const bool previousSmart = Settings::loadSmartDie();
+        const int previousLean = Settings::loadSmartLean(), previousKind = Settings::loadRollKind();
+        Settings::saveRollKind (0);
+        Settings::saveFavorites ({});
+        Settings::saveSmartDie (true);
+        Settings::saveSmartLean ((int) Taste::Lean::close);
+        check (Settings::loadSmartDie() && Settings::loadSmartLean() == 0, "the smart die's settings are remembered");
+
+        LapizAudioProcessor processor;
+        Favorites::roll (processor);
+        check (Favorites::taste (processor).empty() && processor.isOnRoll() && processor.getRollLeaning().isEmpty(),
+               "with nothing starred, the smart die is an ordinary die");
+
+        // A starred roll and a starred built-in sound both count, and a roll says which one it leans toward.
+        const auto roll = processor.starOf (processor.snapshot());
+        const bool starred = Favorites::toggle (processor);
+        const auto file = processor.getPresetFile();
+        auto favorites = Settings::loadFavorites();
+        favorites.add ("factory:Warm Pad");
+        favorites.add ("file:" + file.getSiblingFile ("Not there.lapiz").getFullPathName());
+        Settings::saveFavorites (favorites);
+        const auto stars = Favorites::taste (processor);
+        double worst = 0.0;
+        if (stars.size() == 2)
+            for (size_t i = 0; i + 1 < roll.print.size(); ++i)
+                worst = std::max (worst, (double) std::abs (roll.print[i] - stars[0].print[i]));
+        check (starred && stars.size() == 2 && stars[1].name == "Warm Pad" && worst < 0.01,
+               "the die learns from starred rolls and built-in sounds, and skips a preset that's gone");
+
+        RollBar bar (processor);
+        bar.setSize (RollBar::rowWidth, 38);
+        auto leaningRolls = [&]
+        {
+            int leaning = 0;
+            for (int i = 0; i < 30; ++i)
+            {
+                clickButton (bar.getRollButton());
+                const auto toward = processor.getRollLeaning();
+                leaning += toward == "Warm Pad" || toward == file.getFileNameWithoutExtension() ? 1 : 0;
+            }
+            return leaning;
+        };
+        const int on = leaningRolls();
+        clickButton (bar.getSmartButton());
+        const bool savedOff = ! Settings::loadSmartDie();
+        const int whenOff = leaningRolls();
+        clickButton (bar.getSmartButton());
+        check (on >= 10 && savedOff && whenOff == 0 && Settings::loadSmartDie(), "the Smart switch turns the smart die off and on again");
+
+        // Unstarring everything makes it forget.
+        Settings::saveFavorites ({});
+        check (leaningRolls() == 0, "take the stars off and the die forgets those sounds");
+
+        Settings::saveSmartLean (99);
+        check (Settings::loadSmartLean() == 2, "a saved closeness is kept in range");
+        file.deleteFile();
+        Settings::saveFavorites (previousFavorites);
+        Settings::saveSmartDie (previousSmart);
+        Settings::saveSmartLean (previousLean);
+        Settings::saveRollKind (previousKind);
     }
 
     // ---- Mixing two sounds ----

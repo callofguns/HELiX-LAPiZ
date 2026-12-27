@@ -9,6 +9,7 @@
 #include "LapizSynth.h"
 #include "Snapshot.h"
 #include "Surprise.h"
+#include "Taste.h"
 #include "Chords.h"
 #include "ChordPlayer.h"
 
@@ -94,6 +95,12 @@ public:
     // Locks (Surprise::Lock bits): the parts of the current sound the die keeps when it rolls.
     void setRollLocks (int locks) { rollLocks = locks & ((1 << Surprise::numLocks) - 1); }
     int getRollLocks() const { return rollLocks; }
+
+    // The smart die (Taste.h): the sounds you starred, which rolls lean toward. None of them turns it off.
+    void setTaste (std::vector<Taste::Star> stars, Taste::Lean lean) { tasteStars = std::move (stars); tasteLean = lean; }
+    Taste::Star starOf (const Snapshot& sound) const; // a sound as the smart die sees it
+    std::vector<float> tasteWeights() const;          // how much each part of it counts (nothing for a locked part)
+    juce::String getRollLeaning() const;              // the starred sound the roll you're on leans toward, or empty
 
     // Your rolls of the die, oldest first, so you can go back to one you liked. Changes you make to a roll
     // are kept with it. Not saved with the project: it starts empty each time LAPiZ opens.
@@ -187,6 +194,7 @@ private:
     void addRoll (const juce::String& name);
     Snapshot snapshotOfState (const juce::XmlElement& state, const juce::String& name) const;
     std::vector<float> fingerprint (const Surprise::Sound& sound) const;
+    std::vector<float> fingerprint (const std::function<float (const char*, float)>& valueOf, float wavetable) const;
     void applySound (const juce::String& name, int factoryTable, const std::vector<std::pair<juce::String, float>>& settings,
                      const juce::String& recipe = {});
     std::unique_ptr<juce::XmlElement> createStateXml();
@@ -232,6 +240,7 @@ private:
     {
         juce::String name;
         std::unique_ptr<juce::XmlElement> state; // the whole sound, as it was when you last left it
+        juce::String leaning;                    // the starred sound it leans toward, if any (the smart die)
     };
     std::vector<Roll> rolls;
     int rollPosition = -1; // the roll you're on, or were on last
@@ -239,7 +248,10 @@ private:
     void rememberRollChanges(); // before leaving a roll: keeps your changes to it
     int rollLocks = 0;
     void goToRoll (int index);
-    std::vector<std::vector<float>> recentRolls;     // the last rolls' fingerprints, so a new roll can stay away from them
+    std::vector<std::vector<float>> recentRolls;     // the last 60 rolls' fingerprints, so a new roll can stay away from them
+    std::vector<Taste::Star> tasteStars;
+    Taste::Lean tasteLean = Taste::Lean::balanced;
+    juce::String lastLeaning;
     std::unique_ptr<std::pair<Snapshot, Snapshot>> lastMix;
 
     std::vector<Chords::Progression> chordHistory;

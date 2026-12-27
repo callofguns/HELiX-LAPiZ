@@ -198,6 +198,34 @@ namespace Settings
         file.saveIfNeeded();
     }
 
+    // The smart die (Taste.h): whether rolls lean toward the sounds you starred (on unless you turn it off), and
+    // how close they stay (an index into Taste::leanNames).
+    inline bool loadSmartDie()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return file.getBoolValue ("smartDie", true);
+    }
+
+    inline void saveSmartDie (bool on)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("smartDie", on);
+        file.saveIfNeeded();
+    }
+
+    inline int loadSmartLean()
+    {
+        juce::PropertiesFile file (fileOptions());
+        return juce::jlimit (0, 2, file.getIntValue ("smartLean", 1));
+    }
+
+    inline void saveSmartLean (int lean)
+    {
+        juce::PropertiesFile file (fileOptions());
+        file.setValue ("smartLean", lean);
+        file.saveIfNeeded();
+    }
+
     // The Chords page's choices: the mood (an index into Chords::moodNames, 0 is Any), the key (-1 is Any,
     // else 0 = C to 11 = B) and how many chords (4 or 8).
     inline int loadChordMood()
