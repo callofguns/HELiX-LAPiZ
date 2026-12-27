@@ -100,7 +100,8 @@ the website changes for that release:
   will get. Build `LapizTests` and run, for each tab:
   `LapizTests --window docs/images/<tab>.png <tab> 2x` (tabs: simple, waves, layers, advanced, effects, and
   `play` for the Play view, `chords` for the Chords view; add `daylight` for the light look, `preset=<name>` to load a sound). Draw `chords` with
-  `style=Strum line=melody` (its description on the site says so) and `layers` with `roll=5`. Draw them one at a time,
+  `style=Strum line=melody` (its description on the site says so) `layers` with `roll=5`,
+  and `play` with `"star=Glass Cathedral" roll=1` (a smart roll). Draw them one at a time,
   or give each its own `HOME`: they share a settings file, and side by side they can picture the wrong tab. They're
   2x pictures of the 1000x684 window (since 1.8), so the `<img>` in `docs/index.html` uses
   `width="1000" height="684"`.
